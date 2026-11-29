@@ -449,6 +449,14 @@
     <string name="browser_block_ads">Block ads here</string>
     <string name="browser_block_ads_count">Block ads here (%1$d)</string>
     <string name="browser_popup_blocked">Pop-up blocked</string>
+    <string name="browser_translate">Translate page</string>
+    <string name="browser_translate_failed">This site doesn\'t allow translation</string>
+    <string name="browser_translate_offer">Translate this page?</string>
+    <string name="browser_translate_done">Page translated</string>
+    <string name="browser_translate_language">Translation language</string>
+    <string name="browser_translate_by">Google Translate</string>
+    <string name="browser_translate_do">Translate</string>
+    <string name="browser_translate_original">Show original</string>
     <string name="browser_popup_open">Open</string>
     <string name="progress_retrying">Connection problem, trying again…</string>
     <string name="progress_waiting_connection">Waiting for a connection…</string>

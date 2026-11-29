@@ -1448,7 +1448,7 @@ private val fullScreenPlayers = java.util.WeakHashMap<Activity, Int>()
  * bar are hidden while it's open, and a swipe from the edge shows them for a moment.
  */
 @Composable
-private fun FullScreen(activity: Activity) {
+internal fun FullScreen(activity: Activity) {
     DisposableEffect(activity) {
         val bars = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
         bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE

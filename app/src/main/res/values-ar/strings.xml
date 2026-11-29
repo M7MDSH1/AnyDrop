@@ -453,6 +453,14 @@
     <string name="browser_block_ads">حظر الإعلانات هنا</string>
     <string name="browser_block_ads_count">حظر الإعلانات هنا (%1$d)</string>
     <string name="browser_popup_blocked">حُظرت نافذة منبثقة</string>
+    <string name="browser_translate">ترجمة الصفحة</string>
+    <string name="browser_translate_failed">هذا الموقع لا يسمح بالترجمة</string>
+    <string name="browser_translate_offer">هل تريد ترجمة الصفحة؟</string>
+    <string name="browser_translate_done">تمت ترجمة الصفحة</string>
+    <string name="browser_translate_language">لغة الترجمة</string>
+    <string name="browser_translate_by">ترجمة Google</string>
+    <string name="browser_translate_do">ترجمة</string>
+    <string name="browser_translate_original">إظهار الأصل</string>
     <string name="browser_popup_open">فتح</string>
     <string name="progress_retrying">مشكلة في الاتصال، جارٍ إعادة المحاولة…</string>
     <string name="progress_waiting_connection">في انتظار الاتصال…</string>

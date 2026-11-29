@@ -20,7 +20,23 @@ import com.anydrop.app.engine.AdBlocker
 import java.util.concurrent.atomic.AtomicInteger
 import android.os.Message
 import com.anydrop.app.ui.theme.AppFont
+import android.app.Activity
 import android.content.Context
+import android.content.pm.ActivityInfo
+import android.view.View
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import com.anydrop.app.ui.player.FullScreen
+import kotlinx.coroutines.launch
 import android.graphics.Bitmap
 import android.net.Uri
 import android.view.ViewGroup
@@ -87,6 +103,9 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -226,6 +245,108 @@ class BrowserState(private val appContext: Context) {
     var scan by mutableStateOf<PageScan?>(null)
         private set
 
+    // "Translate page" is remembered per site too.
+    private val translatePrefs = appContext.getSharedPreferences("anydrop_browser_translate", Context.MODE_PRIVATE)
+    private var translatePrefsVersion by mutableIntStateOf(0)
+
+    /** Whether the site on screen is shown in the phone's language (see [PageTweaks.translateJs]). */
+    val translating: Boolean
+        get() {
+            translatePrefsVersion
+            return translates(currentUrl)
+        }
+
+    private fun translates(url: String?): Boolean = siteKey(url)?.let { translatePrefs.getBoolean(it, false) } == true
+
+    private val phoneLocale: Locale get() = appContext.resources.configuration.locales[0]
+
+    /** The language pages are translated into: the one picked on the message, else the phone's. */
+    val translateTarget: String
+        get() {
+            translatePrefsVersion
+            return translatePrefs.getString(KEY_TRANSLATE_TARGET, null) ?: PageTweaks.translateLanguage(phoneLocale)
+        }
+
+    /**
+     * Another language, picked on the message: kept for every site, and the page on screen
+     * follows at once (translated now, or again if it already was).
+     */
+    fun translateTo(language: String) {
+        translatePrefs.edit().putString(KEY_TRANSLATE_TARGET, language).apply()
+        translatePrefsVersion++
+        if (!translating) return toggleTranslate()
+        translatePrompt = null
+        // Still ticked, so the page comes back in the new language.
+        webView?.evaluateJavascript(PageTweaks.TRANSLATE_RESET_JS, null)
+    }
+
+    private fun translate(view: WebView) = view.evaluateJavascript(PageTweaks.translateJs(translateTarget), null)
+
+    /** The message over the page about translating it: an offer, or word that it's done. */
+    var translatePrompt by mutableStateOf<TranslatePrompt?>(null)
+        private set
+
+    // Sites that had their offer since the app started: one is enough.
+    private val offeredSites = mutableSetOf<String>()
+
+    fun dismissTranslatePrompt() {
+        translatePrompt = null
+    }
+
+    /**
+     * Offers to translate a page that is neither in the phone's language nor in the one pages
+     * are translated into, once per site.
+     */
+    private fun offerTranslation(view: WebView, url: String?) {
+        val key = siteKey(url) ?: return
+        if (key in offeredSites || translatePrompt != null) return
+        view.evaluateJavascript(PageTweaks.foreignPageJs(setOf(phoneLocale.toLanguageTag(), translateTarget))) { foreign ->
+            // The answer can come after the page was left, or after the menu was used.
+            if (foreign == "true" && siteKey(currentUrl) == key && !translates(currentUrl) && offeredSites.add(key)) {
+                translatePrompt = TranslatePrompt.OFFER
+            }
+        }
+    }
+
+    /** Translates the site on screen, or shows it as written again, and remembers it. */
+    fun toggleTranslate() {
+        val key = siteKey(currentUrl) ?: return
+        val wv = webView ?: return
+        val on = !translatePrefs.getBoolean(key, false)
+        translatePrefs.edit().apply { if (on) putBoolean(key, true) else remove(key) }.apply()
+        translatePrefsVersion++
+        translatePrompt = null
+        // The choice is made here: no offer when the page comes back as written.
+        offeredSites += key
+        if (on) {
+            translate(wv)
+            awaitTranslation(wv, key)
+        } else {
+            wv.evaluateJavascript(PageTweaks.TRANSLATE_RESET_JS, null)
+        }
+    }
+
+    /**
+     * Asks the page how the translation went until it knows: done brings the message with
+     * "Show original"; a site that refuses the translator is told so and unticked.
+     */
+    private fun awaitTranslation(view: WebView, key: String, tries: Int = 20) {
+        view.postDelayed({
+            view.evaluateJavascript(PageTweaks.TRANSLATE_STATE_JS) { state ->
+                if (siteKey(currentUrl) != key || !translatePrefs.getBoolean(key, false)) return@evaluateJavascript
+                when (state) {
+                    "\"done\"" -> translatePrompt = TranslatePrompt.DONE
+                    "\"failed\"" -> {
+                        translatePrefs.edit().remove(key).apply()
+                        translatePrefsVersion++
+                        Toast.makeText(appContext, R.string.browser_translate_failed, Toast.LENGTH_LONG).show()
+                    }
+                    else -> if (tries > 0) awaitTranslation(view, key, tries - 1)
+                }
+            }
+        }, 500)
+    }
+
     // Ad blocker: the Settings switch, minus the sites the user allowed ads on.
     private val adsAllowedPrefs = appContext.getSharedPreferences("anydrop_browser_ads_allowed", Context.MODE_PRIVATE)
     private var adPrefsVersion by mutableIntStateOf(0)
@@ -249,6 +370,59 @@ class BrowserState(private val appContext: Context) {
 
     /** A pop-up or ad page that was just refused; the screen offers to open it anyway. */
     var blockedPage by mutableStateOf<String?>(null)
+
+    /** The page's video while its own full-screen button has it filling the screen. */
+    var fullScreenView by mutableStateOf<View?>(null)
+        private set
+
+    /** That video is wider than tall: the screen turns for it, as in other browsers. */
+    var fullScreenWide by mutableStateOf(false)
+        private set
+    private var fullScreenCallback: WebChromeClient.CustomViewCallback? = null
+
+    /**
+     * Finds out whether the video in full screen is wide. The page learns that it is in full
+     * screen a moment after the browser does, so the question is asked again until it knows.
+     * Getting a tall video wrong costs more than a late turn: turned sideways, it leaves full screen.
+     *
+     * shortcut: a player the page can't measure (a frame from another site) counts as wide, like
+     * nearly all of them; ask the frame itself if tall ones turn up sideways.
+     */
+    private fun measureFullScreen(view: View, tries: Int = 10) {
+        webView?.evaluateJavascript(WIDE_VIDEO_JS) { wide ->
+            if (fullScreenView !== view) return@evaluateJavascript
+            if (wide == "null" && tries > 0) view.postDelayed({ measureFullScreen(view, tries - 1) }, 100)
+            else fullScreenWide = wide == "true"
+        }
+    }
+
+    // The page whose video went to full screen, and how far down it was: WebView sends the
+    // page to its top for full screen and leaves it there.
+    private var pageInFullScreen: String? = null
+    private var scrollBeforeFullScreen = 0
+
+    /**
+     * Puts [page] back where it was before full screen, unless another page took its place
+     * meanwhile. Asked again for a moment: until the screen has turned back, the page is laid
+     * out shorter and can't scroll that far yet.
+     */
+    private fun scrollBackTo(view: WebView, page: String?, y: Int, tries: Int = 20) {
+        view.postDelayed({
+            if (view.scrollY != y && fullScreenView == null && currentUrl == page) {
+                view.scrollTo(view.scrollX, y)
+                if (tries > 0) scrollBackTo(view, page, y, tries - 1)
+            }
+        }, 100)
+    }
+
+    /** Back to the page: its own exit button, Back, or the browser leaving the screen. */
+    fun exitFullScreen() {
+        val callback = fullScreenCallback ?: return
+        fullScreenCallback = null
+        fullScreenView = null
+        fullScreenWide = false
+        callback.onCustomViewHidden()
+    }
 
     // Set by "Open" on a refused page: its redirects may pass through ad servers once.
     private var adPassOnce = false
@@ -375,6 +549,7 @@ class BrowserState(private val appContext: Context) {
                 lastTouchAt = 0L
                 tapped = false
                 windowJump = null
+                translatePrompt = null
                 if (url == null || url == "about:blank") return
                 // Back/forward into a site shown the other way: fetch it again as that.
                 if (applyUserAgent(view, url)) {
@@ -400,7 +575,14 @@ class BrowserState(private val appContext: Context) {
                 }
             }
 
+            // As soon as the page shows, and again once it's whole: the translator runs only
+            // once, and a page too empty to judge at first gets its offer the second time.
+            override fun onPageCommitVisible(view: WebView, url: String?) {
+                if (translates(url)) translate(view) else offerTranslation(view, url)
+            }
+
             override fun onPageFinished(view: WebView, url: String?) {
+                if (translates(url)) translate(view) else offerTranslation(view, url)
                 isLoading = false
                 adPassOnce = false
                 if (url == "about:blank" && clearHistoryOnBlank) {
@@ -423,6 +605,30 @@ class BrowserState(private val appContext: Context) {
 
             override fun onReceivedTitle(view: WebView, title: String?) {
                 pageTitle = title.orEmpty()
+            }
+
+            override fun onShowCustomView(view: View, callback: CustomViewCallback) {
+                exitFullScreen()
+                // The ad rules go by the touches, and in full screen those reach neither the
+                // page's listener nor one set on WebView's view: they are noted on their way in.
+                val screen = object : FrameLayout(view.context) {
+                    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+                        touchNotes?.onTouch(this, event)
+                        return super.dispatchTouchEvent(event)
+                    }
+                }
+                screen.setBackgroundColor(android.graphics.Color.BLACK)
+                screen.addView(view)
+                fullScreenCallback = callback
+                fullScreenView = screen
+                measureFullScreen(screen)
+                pageInFullScreen = currentUrl
+                scrollBeforeFullScreen = wv.scrollY
+            }
+
+            override fun onHideCustomView() {
+                exitFullScreen()
+                scrollBackTo(wv, pageInFullScreen, scrollBeforeFullScreen)
             }
 
             override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
@@ -459,14 +665,15 @@ class BrowserState(private val appContext: Context) {
                 return false
             }
         }).apply { setOnDoubleTapListener(null) } // each tap of a double tap is a tap too
-        @Suppress("ClickableViewAccessibility") // only takes notes; the touch goes on to the page
-        wv.setOnTouchListener { _, event ->
+        touchNotes = View.OnTouchListener { _, event ->
             // From the moment the finger lands: some ad scripts redirect then, not when it lifts.
             lastTouchAt = SystemClock.uptimeMillis()
             if (event.actionMasked == MotionEvent.ACTION_DOWN) tapped = false
             taps.onTouchEvent(event)
             false
         }
+        @Suppress("ClickableViewAccessibility") // only takes notes; the touch goes on to the page
+        wv.setOnTouchListener(touchNotes)
         wv.setDownloadListener { url, _, contentDisposition, mimeType, _ ->
             windowJump = null // it became a file: no page will follow
             onPageDownload?.invoke(url, mimeType, contentDisposition)
@@ -556,6 +763,9 @@ class BrowserState(private val appContext: Context) {
             it.loadUrl(url)
         }
     }
+
+    // Notes every touch for the rules below: on the page, and on its video in full screen.
+    private var touchNotes: View.OnTouchListener? = null
 
     // When the page on screen was last touched (0 = not since it loaded).
     @Volatile private var lastTouchAt = 0L
@@ -745,6 +955,16 @@ class BrowserState(private val appContext: Context) {
         /** How long after a touch a jump to another site is taken as the touch's (like a browser's user activation). */
         private const val TAP_WINDOW_MS = 5_000L
 
+        // Whether the video in full screen is wider than tall: true when it can't be measured,
+        // null while the page doesn't know yet that it is in full screen.
+        private const val WIDE_VIDEO_JS =
+            "(()=>{const e=document.fullscreenElement;if(!e)return null;" +
+                "const v=e.matches('video')?e:e.querySelector('video');" +
+                "return !v||!v.videoWidth||v.videoWidth>=v.videoHeight})()"
+
+        // Beside the sites in the translate settings; the space keeps it from being one.
+        private const val KEY_TRANSLATE_TARGET = "target language"
+
         private const val KEY_URL = "anydrop.browser.url"
         // Well under Android's limit for everything an app saves when it goes to the background.
         private const val MAX_SAVED_STATE = 200_000
@@ -886,6 +1106,27 @@ fun BrowserScreen(
     // ...but first closes the address bar's suggestions.
     BackHandler(enabled = address.editing) { focusManager.clearFocus() }
 
+    // A video the page put in full screen covers the whole window, the tabs and the phone's
+    // bars included; Back returns to the page.
+    val activity = context as? Activity
+    val video = state.fullScreenView
+    if (video != null && activity != null) {
+        FullScreen(activity)
+        DisposableEffect(video) {
+            val window = activity.window.decorView as ViewGroup
+            window.addView(video, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            onDispose {
+                window.removeView(video)
+                state.exitFullScreen()
+            }
+        }
+        DisposableEffect(state.fullScreenWide) {
+            if (state.fullScreenWide) activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            onDispose { activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+        }
+        BackHandler { state.exitFullScreen() }
+    }
+
     // Every page that stays open a moment goes into the history (redirect hops don't), and
     // gets its title once the page names itself.
     LaunchedEffect(state.currentUrl, state.pageTitle) {
@@ -952,31 +1193,39 @@ fun BrowserScreen(
                     onRestore = viewModel::restoreDefaultSites
                 )
             } else {
-                state.blockedPage?.let { blocked ->
-                    // Gone by itself after a few seconds; "Open" is for the rare wanted one.
-                    LaunchedEffect(blocked) {
-                        delay(6000)
-                        if (state.blockedPage == blocked) state.blockedPage = null
-                    }
-                    Row(
-                        Modifier
-                            .align(Alignment.TopCenter)
-                            .padding(12.dp)
-                            .clip(CircleShape)
-                            .background(MediumGray)
-                            .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Filled.Shield, null, tint = AccentText, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.browser_popup_blocked), color = White, fontSize = 14.sp)
-                        Spacer(Modifier.width(10.dp))
-                        PillButton(
-                            text = stringResource(R.string.browser_popup_open),
-                            onClick = { state.openBlockedPage() },
-                            style = PillStyle.Ghost,
-                            small = true
+                Column(
+                    Modifier.align(Alignment.TopCenter).padding(top = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    // First, so a pop-up refused meanwhile doesn't push it from under the finger.
+                    state.translatePrompt?.let { prompt ->
+                        TranslateMessage(
+                            prompt = prompt,
+                            language = state.translateTarget,
+                            onAct = state::toggleTranslate,
+                            onPick = state::translateTo,
+                            onHide = state::dismissTranslatePrompt
                         )
+                    }
+                    state.blockedPage?.let { blocked ->
+                        val gone = { if (state.blockedPage == blocked) state.blockedPage = null }
+                        // Gone by itself after a few seconds; "Open" is for the rare wanted one.
+                        LaunchedEffect(blocked) {
+                            delay(6000)
+                            gone()
+                        }
+                        PageMessage(key = blocked, onGone = gone) {
+                            Icon(Icons.Filled.Shield, null, tint = AccentText, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.browser_popup_blocked), color = White, fontSize = 14.sp)
+                            Spacer(Modifier.width(10.dp))
+                            PillButton(
+                                text = stringResource(R.string.browser_popup_open),
+                                onClick = { state.openBlockedPage() },
+                                style = PillStyle.Ghost,
+                                small = true
+                            )
+                        }
                     }
                 }
                 DownloadFab(
@@ -1085,6 +1334,142 @@ fun BrowserScreen(
         }
     }
 }
+
+/**
+ * A message floating over the page. Dragged far enough, any way, it flies off the screen; let
+ * go sooner and it comes back.
+ */
+@Composable
+private fun PageMessage(
+    key: Any,
+    onGone: () -> Unit,
+    modifier: Modifier = Modifier,
+    shape: Shape = CircleShape,
+    content: @Composable RowScope.() -> Unit
+) {
+    val drag = remember(key) { Animatable(Offset.Zero, Offset.VectorConverter) }
+    val scope = rememberCoroutineScope()
+    val gone by rememberUpdatedState(onGone)
+    // While it's in the hand it passes over its neighbour, not under.
+    val lifted by remember(key) { derivedStateOf { drag.value != Offset.Zero } }
+    Row(
+        modifier
+            .zIndex(if (lifted) 1f else 0f)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            // Not offset(): that is mirrored in Arabic, away from the finger.
+            .graphicsLayer {
+                translationX = drag.value.x
+                translationY = drag.value.y
+            }
+            .pointerInput(key) {
+                val release: () -> Unit = {
+                    scope.launch {
+                        if (drag.value.getDistance() > 56.dp.toPx()) {
+                            drag.animateTo(drag.value * 10f, tween(180))
+                            gone()
+                        } else {
+                            drag.animateTo(Offset.Zero)
+                        }
+                    }
+                }
+                detectDragGestures(onDragEnd = release, onDragCancel = release) { change, amount ->
+                    change.consume()
+                    scope.launch { drag.snapTo(drag.value + amount) }
+                }
+            }
+            .clip(shape)
+            .background(MediumGray)
+            // An edge, so it doesn't melt into a dark page.
+            .border(1.dp, Hairline, shape)
+            .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content
+    )
+}
+
+/** What [TranslateMessage] says: an offer to translate the page, or that it's done. */
+enum class TranslatePrompt { OFFER, DONE }
+
+/**
+ * The browser's own word on translating the page, in place of the bar Google's translator
+ * draws: an offer on a page in another language, then "translated" with the way back. Its
+ * second line names the [language] and opens the list to pick another. Both can be closed or
+ * dragged away; the ⋮ menu keeps the switch.
+ */
+@Composable
+private fun TranslateMessage(
+    prompt: TranslatePrompt,
+    language: String,
+    onAct: () -> Unit,
+    onPick: (String) -> Unit,
+    onHide: () -> Unit
+) {
+    val locale = LocalConfiguration.current.locales[0]
+    val offer = prompt == TranslatePrompt.OFFER
+    var picking by remember(prompt) { mutableStateOf(false) }
+    // Left alone it goes by itself, like the browsers' own; not while a language is being picked.
+    LaunchedEffect(prompt, picking) {
+        if (!picking) {
+            delay(if (offer) 12_000 else 6_000)
+            onHide()
+        }
+    }
+    PageMessage(key = prompt, onGone = onHide, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
+        Icon(Icons.Filled.Translate, null, tint = AccentText, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f).padding(top = 4.dp)) {
+            Text(
+                stringResource(if (offer) R.string.browser_translate_offer else R.string.browser_translate_done),
+                color = White, fontSize = 14.sp, fontWeight = FontWeight.Medium
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box {
+                    Row(
+                        Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClickLabel = stringResource(R.string.browser_translate_language)) { picking = true }
+                            .heightIn(min = 32.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(languageName(language, locale), color = AccentText, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        Icon(Icons.Filled.ArrowDropDown, null, tint = AccentText, modifier = Modifier.size(18.dp))
+                    }
+                    DropdownMenu(expanded = picking, onDismissRequest = { picking = false }) {
+                        val choices = remember(language, locale) {
+                            (PageTweaks.TRANSLATE_LANGUAGES + PageTweaks.translateLanguage(locale) + language)
+                                .distinct().sortedBy { languageName(it, locale) }
+                        }
+                        choices.forEach { code ->
+                            DropdownMenuItem(
+                                text = { Text(languageName(code, locale)) },
+                                trailingIcon = { if (code == language) Icon(Icons.Filled.Check, null, tint = AccentText) },
+                                onClick = {
+                                    picking = false
+                                    onPick(code)
+                                }
+                            )
+                        }
+                    }
+                }
+                Text(
+                    " · " + stringResource(R.string.browser_translate_by),
+                    color = TextMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        PillButton(
+            text = stringResource(if (offer) R.string.browser_translate_do else R.string.browser_translate_original),
+            onClick = onAct,
+            style = if (offer) PillStyle.Primary else PillStyle.Ghost,
+            small = true
+        )
+        IconButton(onClick = onHide) { Icon(Icons.Filled.Close, stringResource(R.string.btn_close), tint = TextMuted) }
+    }
+}
+
+/** A language as Google's translator names it ("fr", "zh-TW"), spelled out in the app's language. */
+private fun languageName(code: String, locale: Locale): String =
+    Locale.forLanguageTag(code).let { if (it.country.isEmpty()) it.getDisplayLanguage(locale) else it.getDisplayName(locale) }
 
 @Composable
 private fun BrowserBar(state: BrowserState, address: AddressBarState, onHistory: () -> Unit, onAddToStart: () -> Unit) {
@@ -1199,6 +1584,18 @@ private fun BrowserBar(state: BrowserState, address: AddressBarState, onHistory:
                     },
                     enabled = !state.showingStart,
                     onClick = { menu = false; state.toggleDesktop() }
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.browser_translate)) },
+                    leadingIcon = { Icon(Icons.Filled.Translate, null) },
+                    trailingIcon = {
+                        Checkbox(
+                            checked = state.translating, onCheckedChange = null,
+                            colors = CheckboxDefaults.colors(checkedColor = Amber, checkmarkColor = OnAccent)
+                        )
+                    },
+                    enabled = !state.showingStart,
+                    onClick = { menu = false; state.toggleTranslate() }
                 )
                 if (state.adBlockAvailable) {
                     val blocked = state.adsBlocked.get()

@@ -24,7 +24,14 @@ PAGE = '''<!doctype html><html><head><meta charset="utf-8"><title>Ad test</title
   src="data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw=="></a>
 <a id="gotext" href="/go?id=8">LINK-GO-SAME-TAB</a>
 <a id="gonamed" href="/go?url=https%3A%2F%2Fexample.org%2F%3Fnamed">LINK-GO-NAMED</a>
+<!-- 9. full screen: the video's own button must fill the screen (a wide one turns it) and Back
+  must return here; ?clip=<address> plays another file (a tall one must not turn the screen). -->
+<video id="clip" controls playsinline width="320" src="https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.webm"></video>
+<!-- 10. "Translate page" in the menu must turn this into the phone's language. -->
+<p id="foreign" lang="fr">Bonjour tout le monde. Ceci est un texte en fran&ccedil;ais pour essayer la traduction de la page.</p>
 <script>
+var clip = /[?&]clip=([^&]+)/.exec(location.search);
+if (clip) document.getElementById('clip').src = decodeURIComponent(clip[1]);
 var out = document.getElementById('out');
 function say(k, v) { var li = document.createElement('li'); li.textContent = k + '=' + v; out.appendChild(li); }
 function script(name, src, after) {
