@@ -4,7 +4,7 @@
 platforms like YouTube, TikTok, Instagram, Facebook, X, Reddit, and more. It's
 built on [yt-dlp](https://github.com/yt-dlp/yt-dlp) with a calm, modern UI.
 
-> Created and maintained by **M7MDSH**. © 2026. Licensed under **GPL-3.0**. **v2.2.4**
+> Created and maintained by **M7MDSH**. © 2026. Licensed under **GPL-3.0**. **v2.3.0**
 
 ## What it looks like
 
@@ -70,12 +70,18 @@ built on [yt-dlp](https://github.com/yt-dlp/yt-dlp) with a calm, modern UI.
   page is yours: add, edit, reorder or remove sites. Desktop mode is remembered per
   site and fits desktop pages to the screen; TikTok opens as its desktop site so its
   feed scrolls without the app. Tap the address bar to open a link you just copied or
-  a page from your **history** (by day, removable, kept on the device only).
+  a page from your **history** (by day, removable, kept on the device only). A site's own
+  full-screen button fills the screen with its video (a wide one turns the screen), and
+  Back returns to the page where you left it.
+- **Translate pages** — on a page in another language the browser offers to translate it
+  into yours, or into a language you pick on the offer; **Show original** brings it back.
+  Remembered per site, and also in the browser menu. The translation is done by Google
+  Translate, so the page's text is sent to Google; a few sites don't allow it.
 - **Ad blocker** — the browser blocks ads and pop-ups, YouTube's video ads included, without
   changing the page, so most "turn off your ad blocker" checks don't notice. It also stops
   **pop-under redirects**: a tap that suddenly sends the page to another site (not the link
-  you tapped) is refused, and **Open** lets it through if you wanted it. On by default;
-  turn it off in Settings, or for one site from the browser menu.
+  you tapped) is refused, and **Open** lets it through if you wanted it (or drag the message
+  away). On by default; turn it off in Settings, or for one site from the browser menu.
 - **Library** — browse all device videos & images, **search** (title, creator, site,
   file name — Arabic spelling variants included), filter (All / Videos / Images), sort
   by date or length, multi-select delete, and a per-item menu (Share / Add to collection /
