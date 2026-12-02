@@ -35,6 +35,12 @@ object TikTokPhotos {
     fun isPhotoLink(url: String): Boolean =
         runCatching { URI(url.trim()).path }.getOrNull().orEmpty().contains("/photo/")
 
+    private val POST_ID = Regex("""/(?:video|photo)/(\d+)""")
+
+    /** The post's number in a link (…/video/7594868072926792982); null for a share link, which has none. */
+    fun postId(url: String): String? =
+        POST_ID.find(runCatching { URI(url.trim()).path }.getOrNull().orEmpty())?.groupValues?.get(1)
+
     /**
      * The photo post behind [url], or null when it's a video (yt-dlp's job) or can't be read.
      * [anyLink]: read the page whatever the address says (yt-dlp found no video at it).

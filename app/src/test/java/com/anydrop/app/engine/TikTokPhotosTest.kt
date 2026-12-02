@@ -94,5 +94,9 @@ class TikTokPhotosTest {
         assertFalse(TikTokPhotos.isShortLink(page))
         assertTrue(TikTokPhotos.isPhotoLink("$page?_r=1"))
         assertFalse(TikTokPhotos.isPhotoLink("https://www.tiktok.com/@brand/video/7594868072926792982"))
+        // The post's number names the kept lookup, whichever way the link is written.
+        assertEquals("7594868072926792982", TikTokPhotos.postId(page))
+        assertEquals("7594868072926792982", TikTokPhotos.postId("https://www.tiktok.com/@/video/7594868072926792982?_r=1&_t=ZS-1"))
+        assertNull(TikTokPhotos.postId("https://vt.tiktok.com/ZSabc123/"))
     }
 }

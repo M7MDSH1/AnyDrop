@@ -1,6 +1,7 @@
 package com.anydrop.app.engine
 
 import android.content.Context
+import java.security.MessageDigest
 import android.net.Uri
 import android.util.Log
 import com.anydrop.app.R
@@ -55,6 +56,8 @@ class YtDlpEngine(
         private const val MAX_PLAYLIST = 200
         /** How much of yt-dlp's error output is kept for "Copy error details". */
         private const val MAX_ERROR_DETAIL = 4000
+        /** How long a TikTok lookup is kept for downloads; its file links work for two days. */
+        private const val LOOKUP_MAX_AGE_MS = 24L * 60L * 60L * 1000L
 
         private fun partialKey(outputPath: String) = Integer.toHexString(outputPath.hashCode())
 
@@ -933,6 +936,7 @@ class YtDlpEngine(
                     Log.i(TAG, "yt-dlp (${runCatching { info.extractorKey }.getOrNull()}, by '$uploader'): ${videoFormats.size} video, ${audioFormats.size} audio, ${imageFormats.size} image, ${thumbImages.size} from thumbnails")
                     if (formats.isNotEmpty()) {
                         rememberClient(client)
+                        if (isTiktok && videoFormats.isNotEmpty()) saveLookup(json, url, webpageUrl)
                         return@withContext FetchResult(
                             formats, title, uploader, webpageUrl,
                             coverOnly = thumbImages.isNotEmpty() && generic,
@@ -1152,7 +1156,7 @@ class YtDlpEngine(
 
                 try {
                     val progress = ProgressMapper()
-                    runTracked(tag, request) { p, eta, line -> progress.map(p, eta, line)?.let { trySend(it) } }
+                    runDownload(tag, url, request) { p, eta, line -> progress.map(p, eta, line)?.let { trySend(it) } }
 
                     val outputDir = File(outputPath).parentFile
                     val expectedFile = File(outputPath)
@@ -1260,7 +1264,7 @@ class YtDlpEngine(
 
             try {
                 val progress = ProgressMapper()
-                runTracked(tag, request) { p, eta, line -> progress.map(p, eta, line)?.let { trySend(it) } }
+                runDownload(tag, url, request) { p, eta, line -> progress.map(p, eta, line)?.let { trySend(it) } }
 
                 val outputDir = File(outputPath).parentFile
                 val actualFile = outputDir?.listFiles { f ->
@@ -1633,7 +1637,7 @@ class YtDlpEngine(
                 request.addOption("-f", formatId)
                 request.addOption("-o", outputPath)
 
-                runTracked(tag, request, onProgress)
+                runDownload(tag, url, request, onProgress)
                 rememberClient(client)
 
                 val expectedFile = File(outputPath)
@@ -1653,6 +1657,59 @@ class YtDlpEngine(
             }
         }
         return null
+    }
+
+    // ── TikTok: one lookup per download ──────────────────────────────────────
+    //
+    // TikTok refuses yt-dlp's page request now and then (HTTP 403: yt-dlp can't pose as a
+    // browser here), and every yt-dlp run asks for the page again. So the answer that listed
+    // the qualities is kept, and the download that follows reads it (--load-info-json)
+    // instead of asking a second and a third time.
+
+    private val lookupDir: File get() = File(context.cacheDir, "tiktok_lookups")
+
+    private fun lookupFile(url: String): File {
+        val key = TikTokPhotos.postId(url)
+            ?: MessageDigest.getInstance("SHA-1").digest(url.trim().toByteArray()).joinToString("") { "%02x".format(it) }
+        return File(lookupDir, "$key.json")
+    }
+
+    /** Keeps yt-dlp's answer ([json]) for the links a download of it may be asked with. */
+    private fun saveLookup(json: String, vararg urls: String) {
+        runCatching {
+            lookupDir.mkdirs()
+            val cutoff = System.currentTimeMillis() - LOOKUP_MAX_AGE_MS
+            lookupDir.listFiles()?.forEach { if (it.lastModified() < cutoff) it.delete() }
+            urls.filter { it.isNotBlank() }.map(::lookupFile).distinct().forEach { it.writeText(json.trim()) }
+        }.onFailure { Log.w(TAG, "Couldn't keep the TikTok lookup", it) }
+    }
+
+    private fun savedLookup(url: String): File? =
+        if (!isTiktokUrl(url)) null
+        else lookupFile(url).takeIf { it.isFile && System.currentTimeMillis() - it.lastModified() < LOOKUP_MAX_AGE_MS }
+
+    /**
+     * Runs a yt-dlp download of [url]. A TikTok one reads the saved lookup first; when that
+     * fails (its file links stopped working), TikTok is asked again as before.
+     */
+    private fun runDownload(tag: String, url: String, request: YoutubeDLRequest, onProgress: (Float, Long, String) -> Unit) {
+        val saved = savedLookup(url)
+        if (saved != null) {
+            try {
+                // The same options (all but the link, which yt-dlp ignores next to a saved answer).
+                val fromSaved = YoutubeDLRequest(url)
+                    .addCommands(request.buildCommand().dropLast(1))
+                    .addOption("--load-info-json", saved.absolutePath)
+                Log.i(TAG, "TikTok: downloading from the saved lookup")
+                return runTracked(tag, fromSaved, onProgress)
+            } catch (e: CanceledException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "The saved TikTok lookup didn't download; asking TikTok again", e)
+                saved.delete()
+            }
+        }
+        runTracked(tag, request, onProgress)
     }
 
     /** Runs yt-dlp for one download, remembering its process so [cancel] can stop it. */
