@@ -8,6 +8,7 @@ import com.anydrop.app.R
 import com.anydrop.app.data.model.DownloadState
 import com.anydrop.app.data.model.MediaItem
 import com.anydrop.app.data.model.MediaSource
+import com.anydrop.app.data.repository.DownloadRetry
 import com.anydrop.app.data.repository.SettingsRepository
 import com.anydrop.app.data.repository.readAppLanguageSync
 import com.anydrop.app.engine.TikTokPhotos.toFormats
@@ -1747,7 +1748,7 @@ class YtDlpEngine(
         val m = e.message.orEmpty()
         rawErrors[tag] = m.ifBlank { e.toString() }.take(MAX_ERROR_DETAIL)
         return when {
-            m.contains("HTTP Error 403", true) -> context.getString(R.string.error_link_expired)
+            DownloadRetry.isRefused(m) -> context.getString(R.string.error_link_expired)
             m.contains("No space left", true) -> context.getString(R.string.error_no_space)
             listOf("timed out", "Unable to download", "Network is unreachable", "Connection reset", "Failed to resolve")
                 .any { m.contains(it, true) } -> context.getString(R.string.error_network)

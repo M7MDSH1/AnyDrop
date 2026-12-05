@@ -17,7 +17,7 @@ object DownloadRetry {
     }
 
     private val PERMANENT = listOf(
-        "http error 401", "http error 403", "http error 404", "http error 410", "no space left",
+        "no space left",
         "unsupported url", "private video", "sign in", "log in", "login required", "not available", "copyright"
     )
 
@@ -30,9 +30,15 @@ object DownloadRetry {
         "http error 408", "http error 429", "http error 5", "unable to download"
     )
 
+    // 408 and 429 mean "later"; every other 4xx is the site saying no.
+    private val REFUSED = Regex("http error 4(?!08|29)\\d\\d", RegexOption.IGNORE_CASE)
+
+    /** The site answered and said no (expired link, removed, not allowed): the connection is fine. */
+    fun isRefused(error: String): Boolean = REFUSED.containsMatchIn(error)
+
     /** [error]: the message shown plus the tool's own words. */
     fun isTransient(error: String): Boolean {
         val e = error.lowercase()
-        return PERMANENT.none { it in e } && TRANSIENT.any { it in e }
+        return !isRefused(e) && PERMANENT.none { it in e } && TRANSIENT.any { it in e }
     }
 }

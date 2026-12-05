@@ -14,6 +14,17 @@ class DownloadRetryTest {
         assertTrue(DownloadRetry.isTransient("java.net.SocketException: Software caused connection abort"))
         assertTrue(DownloadRetry.isTransient("ERROR: Unable to download webpage: HTTP Error 503: Service Unavailable"))
         assertTrue(DownloadRetry.isTransient("[Errno 101] Network is unreachable"))
+        assertTrue(DownloadRetry.isTransient("ERROR: Unable to download webpage: HTTP Error 429: Too Many Requests"))
+    }
+
+    @Test
+    fun aSitesNoIsNotAConnectionProblem() {
+        assertTrue(DownloadRetry.isRefused("ERROR: [generic] file: Unable to download webpage: HTTP Error 400: Bad Request"))
+        assertTrue(DownloadRetry.isRefused("ERROR: unable to download video data: HTTP Error 403: Forbidden"))
+        assertFalse(DownloadRetry.isRefused("ERROR: Unable to download webpage: HTTP Error 429: Too Many Requests"))
+        assertFalse(DownloadRetry.isRefused("ERROR: Unable to download webpage: HTTP Error 503: Service Unavailable"))
+        assertFalse(DownloadRetry.isRefused("ERROR: unable to download video data: <urlopen error timed out>"))
+        assertFalse(DownloadRetry.isTransient("ERROR: [generic] file: Unable to download webpage: HTTP Error 400: Bad Request"))
     }
 
     @Test
