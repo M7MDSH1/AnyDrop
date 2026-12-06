@@ -3,7 +3,6 @@ package com.anydrop.app.ui.browser
 import com.anydrop.app.ui.theme.AccentText
 import android.view.GestureDetector
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.Saver
 import android.os.Parcel
 import android.os.Bundle
 import android.os.Looper
@@ -104,6 +103,7 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material.icons.filled.Tab
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Videocam
@@ -127,6 +127,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -150,6 +151,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
@@ -231,6 +235,41 @@ class BrowserState(private val appContext: Context) {
         private set
     var canGoForward by mutableStateOf(false)
         private set
+
+    /** The site's little picture once the page gives it, for the tab list. */
+    var icon by mutableStateOf<Bitmap?>(null)
+        private set
+
+    /** A small picture of the page as it last was on screen, for the grid of tabs. */
+    var preview by mutableStateOf<Bitmap?>(null)
+        internal set
+
+    /** Takes [preview] from the page on screen; the start page has none. */
+    fun capturePreview() {
+        val wv = webView ?: return
+        if (currentUrl == null) {
+            preview = null
+            return
+        }
+        if (wv.width == 0 || wv.height == 0) return
+        val ratio = PREVIEW_WIDTH.toFloat() / wv.width
+        runCatching {
+            val picture = Bitmap.createBitmap(PREVIEW_WIDTH, (wv.height * ratio).toInt().coerceAtLeast(1), Bitmap.Config.RGB_565)
+            android.graphics.Canvas(picture).apply {
+                scale(ratio, ratio)
+                translate(-wv.scrollX.toFloat(), -wv.scrollY.toFloat())
+                wv.draw(this)
+            }
+            picture
+        }.onSuccess { preview = it }
+    }
+
+    /** A link a finger was held on: the screen offers to open it in a new tab. */
+    var heldLink by mutableStateOf<String?>(null)
+
+    /** The page (address and title) this tab last put in the history: showing the tab again doesn't move it up. */
+    var recordedVisit: String? = null
+
     // Desktop mode is remembered per site (like Chrome's "Desktop site"). Bumped on every
     // change so [desktopMode] is re-read.
     private val desktopPrefs = appContext.getSharedPreferences("anydrop_browser_desktop", Context.MODE_PRIVATE)
@@ -559,6 +598,7 @@ class BrowserState(private val appContext: Context) {
                 if (url != currentUrl) {
                     resetFindings()
                     pageTitle = ""
+                    icon = null
                 }
                 currentUrl = url
                 // Judged by where it landed: a redirect may have taken it to another site.
@@ -605,6 +645,10 @@ class BrowserState(private val appContext: Context) {
 
             override fun onReceivedTitle(view: WebView, title: String?) {
                 pageTitle = title.orEmpty()
+            }
+
+            override fun onReceivedIcon(view: WebView, picture: Bitmap?) {
+                icon = picture
             }
 
             override fun onShowCustomView(view: View, callback: CustomViewCallback) {
@@ -674,6 +718,24 @@ class BrowserState(private val appContext: Context) {
         }
         @Suppress("ClickableViewAccessibility") // only takes notes; the touch goes on to the page
         wv.setOnTouchListener(touchNotes)
+        // A finger held on a link offers it for a new tab; anywhere else WebView does as usual (selects text).
+        wv.setOnLongClickListener {
+            val hit = wv.hitTestResult
+            when (hit.type) {
+                WebView.HitTestResult.SRC_ANCHOR_TYPE -> hit.extra?.let(::holdLink) == true
+                // A picture link reports its picture; the link's own address comes separately.
+                WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE -> {
+                    wv.requestFocusNodeHref(
+                        Handler(Looper.getMainLooper()) { msg ->
+                            msg.data.getString("url")?.let(::holdLink)
+                            true
+                        }.obtainMessage()
+                    )
+                    true
+                }
+                else -> false
+            }
+        }
         wv.setDownloadListener { url, _, contentDisposition, mimeType, _ ->
             windowJump = null // it became a file: no page will follow
             onPageDownload?.invoke(url, mimeType, contentDisposition)
@@ -701,31 +763,55 @@ class BrowserState(private val appContext: Context) {
      * The page on screen and its history, for when Android rebuilds the screen (a dark-mode
      * switch, the app reclaimed in the background). Null on the start page: nothing to bring back.
      */
-    fun saveState(): Bundle? {
+    fun saveState(withHistory: Boolean = true): Bundle? {
         val url = currentUrl ?: return null
         val state = Bundle()
-        webView?.saveState(state)
+        if (withHistory) {
+            // A tab whose WebView was let go still holds what it kept then.
+            val wv = webView
+            if (wv != null) wv.saveState(state) else restoreFrom?.let(state::putAll)
+        }
         // shortcut: a history too big for Android's saved state brings back only the page; fine
         // unless hundreds of pages were open, upgrade to a file if that ever matters.
         if (sizeOf(state) > MAX_SAVED_STATE) state.clear()
-        return state.apply { putString(KEY_URL, url) }
+        return state.apply {
+            putString(KEY_URL, url)
+            putString(KEY_TITLE, pageTitle)
+        }
     }
 
     /** A rebuilt screen starts on the page [saveState] kept instead of the start page. */
     fun restore(state: Bundle) {
         currentUrl = state.getString(KEY_URL) ?: return
+        pageTitle = state.getString(KEY_TITLE).orEmpty()
         restoreFrom = state
     }
 
-    private fun sizeOf(bundle: Bundle): Int {
-        val parcel = Parcel.obtain()
-        return try {
-            parcel.writeBundle(bundle)
-            parcel.dataSize()
-        } finally {
-            parcel.recycle()
-        }
+    /**
+     * Lets the WebView go to free memory, keeping the page and its history: the tab loads
+     * them again when it is shown.
+     */
+    fun release() {
+        if (webView == null) return
+        val kept = saveState()
+        destroy()
+        kept?.let(::restore)
     }
+
+    /** The tab is closed: its WebView goes for good. */
+    fun destroy() {
+        exitFullScreen()
+        val wv = webView ?: return
+        webView = null
+        youTubeScript = null
+        isLoading = false
+        (wv.parent as? ViewGroup)?.removeView(wv)
+        wv.stopLoading()
+        wv.destroy()
+    }
+
+    /** Another tab comes on screen: this one's videos and sounds stop. */
+    fun pauseMedia() = webView?.evaluateJavascript(PAUSE_MEDIA_JS, null)
 
     private fun resetFindings() {
         network.clear()
@@ -827,7 +913,7 @@ class BrowserState(private val appContext: Context) {
         return hit.extra?.let { runCatching { Uri.parse(it).host }.getOrNull() }
     }
 
-    /** The page opened a window to [uri]. The browser has one tab, so it either loads here or is refused. */
+    /** The page opened a window to [uri]: it either loads in this tab or is refused. */
     private fun openedWindow(view: WebView, uri: Uri, tappedLink: String?) {
         val url = uri.toString()
         if (uri.scheme != "http" && uri.scheme != "https") return
@@ -852,6 +938,12 @@ class BrowserState(private val appContext: Context) {
         }
     }
 
+    private fun holdLink(url: String): Boolean {
+        if (!url.startsWith("http://") && !url.startsWith("https://")) return false
+        heldLink = url
+        return true
+    }
+
     private fun updateNav(view: WebView) {
         canGoBack = view.canGoBack() && currentUrl != null
         canGoForward = view.canGoForward()
@@ -865,6 +957,7 @@ class BrowserState(private val appContext: Context) {
         val url = toUrl(input)
         resetFindings()
         pageTitle = ""
+        icon = null
         currentUrl = url
         windowJump = null
         val wv = webView
@@ -883,6 +976,9 @@ class BrowserState(private val appContext: Context) {
 
     fun goHome() {
         currentUrl = null
+        pageTitle = ""
+        icon = null
+        preview = null
         resetFindings()
         isLoading = false
         clearHistoryOnBlank = true
@@ -966,8 +1062,30 @@ class BrowserState(private val appContext: Context) {
         private const val KEY_TRANSLATE_TARGET = "target language"
 
         private const val KEY_URL = "anydrop.browser.url"
+        private const val KEY_TITLE = "anydrop.browser.title"
         // Well under Android's limit for everything an app saves when it goes to the background.
         private const val MAX_SAVED_STATE = 200_000
+
+        // Pixels across a tab's picture in the grid (two cards side by side).
+        private const val PREVIEW_WIDTH = 360
+
+        private const val PAUSE_MEDIA_JS = "document.querySelectorAll('video,audio').forEach(m=>m.pause())"
+
+        /** What [restore] needs to show [url] when the tab is shown, without its history. */
+        fun pageOnly(url: String, title: String): Bundle = Bundle().apply {
+            putString(KEY_URL, url)
+            putString(KEY_TITLE, title)
+        }
+
+        fun sizeOf(bundle: Bundle): Int {
+            val parcel = Parcel.obtain()
+            return try {
+                parcel.writeBundle(bundle)
+                parcel.dataSize()
+            } finally {
+                parcel.recycle()
+            }
+        }
 
         private fun siteKey(url: String?): String? =
             url?.let { runCatching { Uri.parse(it).host }.getOrNull() }
@@ -981,15 +1099,6 @@ class BrowserState(private val appContext: Context) {
             return "https://www.google.com/search?q=" + URLEncoder.encode(t, "UTF-8")
         }
     }
-}
-
-@Composable
-fun rememberBrowserState(): BrowserState {
-    val context = LocalContext.current.applicationContext
-    // Saved with the screen, so the page and its history survive Android rebuilding it.
-    return rememberSaveable(
-        saver = Saver(save = { it.saveState() }, restore = { saved -> BrowserState(context).apply { restore(saved) } })
-    ) { BrowserState(context) }
 }
 
 @HiltViewModel
@@ -1043,37 +1152,23 @@ class BrowserViewModel @Inject constructor(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** The browser: the tab on screen, and over it the list of every tab when asked for. */
 @Composable
 fun BrowserScreen(
-    state: BrowserState,
+    tabs: BrowserTabs,
     onAnalyze: (String) -> Unit,
     viewModel: BrowserViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
-    var sheetOpen by remember { mutableStateOf(false) }
-    val sites by viewModel.sites.collectAsState()
-    // Start page editing: the site being added/edited (null = closed) and the one to remove.
-    var siteEditor by remember { mutableStateOf<SiteEditor?>(null) }
-    var siteToRemove by remember { mutableStateOf<BrowserSite?>(null) }
-    val history by viewModel.history.collectAsState()
-    var historyOpen by remember { mutableStateOf(false) }
-    val address = remember { AddressBarState() }
-    val focusManager = LocalFocusManager.current
-    val openAddress: (String) -> Unit = { target ->
-        focusManager.clearFocus()
-        state.load(target)
-    }
+    var tabsOpen by rememberSaveable { mutableStateOf(false) }
 
-    // Torrents open on the deck, where their files can be picked.
-    state.onTorrentLink = onAnalyze
     // Pages that hand over a file directly (a "Download" link to an .mp4, say).
-    state.onPageDownload = pageDownload@{ url, mime, disposition ->
+    fun pageDownload(state: BrowserState, url: String, mime: String?, disposition: String?) {
         val torrent = mime.equals("application/x-bittorrent", ignoreCase = true) || Magnet.isTorrentFileUrl(url) ||
             URLUtil.guessFileName(url, disposition, mime).endsWith(".torrent", ignoreCase = true)
         if (torrent) {
             onAnalyze(url)
-            return@pageDownload
+            return
         }
         val isMedia = mime?.startsWith("video/") == true || mime?.startsWith("audio/") == true ||
             MediaSniffer.classifyNetworkUrl(url) != null
@@ -1096,7 +1191,78 @@ fun BrowserScreen(
         }
     }
 
-    DisposableEffect(Unit) {
+    // Every tab, not only the one on screen: a link opened behind may lead to a file.
+    tabs.tabs.forEach { tab ->
+        val state = tab.page
+        // Torrents open on the deck, where their files can be picked.
+        state.onTorrentLink = onAnalyze
+        state.onPageDownload = { url, mime, disposition -> pageDownload(state, url, mime, disposition) }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        val tab = tabs.current
+        // A fresh page for each tab: its WebView, effects and messages are that tab's.
+        key(tab.id) {
+            // Under the list of tabs, the page is out of reach for screen readers too.
+            Box(if (tabsOpen) Modifier.clearAndSetSemantics {} else Modifier) {
+                BrowserPage(
+                tab,
+                tabs,
+                onShowTabs = {
+                    tabs.capture(tab)
+                    tabsOpen = true
+                },
+                onAnalyze = onAnalyze,
+                viewModel = viewModel
+            )
+            }
+        }
+        if (tabsOpen) {
+            TabsOverview(
+                tabs = tabs,
+                onPick = { picked ->
+                    tabs.select(picked)
+                    tabsOpen = false
+                },
+                onNewTab = { groupId ->
+                    tabs.open(groupId = groupId)
+                    tabsOpen = false
+                },
+                onDismiss = { tabsOpen = false }
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BrowserPage(
+    tab: BrowserTab,
+    tabs: BrowserTabs,
+    onShowTabs: () -> Unit,
+    onAnalyze: (String) -> Unit,
+    viewModel: BrowserViewModel
+) {
+    val state = tab.page
+    val context = LocalContext.current
+    var sheetOpen by remember { mutableStateOf(false) }
+    val sites by viewModel.sites.collectAsState()
+    // Start page editing: the site being added/edited (null = closed) and the one to remove.
+    var siteEditor by remember { mutableStateOf<SiteEditor?>(null) }
+    var siteToRemove by remember { mutableStateOf<BrowserSite?>(null) }
+    val history by viewModel.history.collectAsState()
+    var historyOpen by remember { mutableStateOf(false) }
+    val address = remember { AddressBarState() }
+    val focusManager = LocalFocusManager.current
+    val clipboard = LocalClipboardManager.current
+    val openAddress: (String) -> Unit = { target ->
+        focusManager.clearFocus()
+        state.load(target)
+    }
+    // A tab just opened behind this one from a held link; the message offers to switch to it.
+    var openedBehind by remember { mutableStateOf<BrowserTab?>(null) }
+
+    DisposableEffect(state) {
         state.resume()
         onDispose { state.pause() }
     }
@@ -1128,11 +1294,14 @@ fun BrowserScreen(
     }
 
     // Every page that stays open a moment goes into the history (redirect hops don't), and
-    // gets its title once the page names itself.
+    // gets its title once the page names itself. Showing a tab again isn't a visit.
     LaunchedEffect(state.currentUrl, state.pageTitle) {
         val visited = state.currentUrl ?: return@LaunchedEffect
+        val visit = visited + "\n" + state.pageTitle
+        if (state.recordedVisit == visit) return@LaunchedEffect
         delay(800)
         viewModel.recordVisit(visited, state.pageTitle)
+        state.recordedVisit = visit
     }
 
     // Keep looking while the page plays: many sites only fetch the video when it starts.
@@ -1147,6 +1316,9 @@ fun BrowserScreen(
         BrowserBar(
             state = state,
             address = address,
+            tabCount = tabs.tabs.size,
+            onShowTabs = onShowTabs,
+            onNewTab = { tabs.open() },
             onHistory = { historyOpen = true },
             onAddToStart = {
                 val url = state.currentUrl ?: return@BrowserBar
@@ -1157,6 +1329,15 @@ fun BrowserScreen(
                 )
             }
         )
+        tabs.group(tab.groupId)?.let { group ->
+            GroupStrip(
+                group = group,
+                members = tabs.tabsIn(group.id),
+                currentId = tab.id,
+                onPick = tabs::select,
+                onAdd = { tabs.open(from = tabs.tabsIn(group.id).last(), groupId = group.id) }
+            )
+        }
         Box(Modifier.fillMaxWidth().height(2.dp)) {
             if (state.isLoading) {
                 LinearProgressIndicator(
@@ -1227,6 +1408,28 @@ fun BrowserScreen(
                             )
                         }
                     }
+                    openedBehind?.let { opened ->
+                        val gone = { if (openedBehind === opened) openedBehind = null }
+                        LaunchedEffect(opened) {
+                            delay(6000)
+                            gone()
+                        }
+                        PageMessage(key = opened, onGone = gone) {
+                            Icon(Icons.Filled.Tab, null, tint = AccentText, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.browser_tab_opened), color = White, fontSize = 14.sp)
+                            Spacer(Modifier.width(10.dp))
+                            PillButton(
+                                text = stringResource(R.string.browser_tab_switch),
+                                onClick = {
+                                    openedBehind = null
+                                    if (opened in tabs.tabs) tabs.select(opened)
+                                },
+                                style = PillStyle.Ghost,
+                                small = true
+                            )
+                        }
+                    }
                 }
                 DownloadFab(
                     count = state.foundCount,
@@ -1250,6 +1453,27 @@ fun BrowserScreen(
                 )
             }
         }
+    }
+
+    state.heldLink?.let { link ->
+        LinkSheet(
+            link = link,
+            inGroup = tab.groupId != null,
+            // Behind this one, as other browsers do; the message offers to switch.
+            onOpenInNewTab = {
+                state.heldLink = null
+                openedBehind = tabs.open(link, from = tab, groupId = null, show = false)
+            },
+            onOpenInGroup = {
+                state.heldLink = null
+                openedBehind = tabs.openInGroup(link, tab)
+            },
+            onCopy = {
+                state.heldLink = null
+                clipboard.setText(AnnotatedString(link))
+            },
+            onDismiss = { state.heldLink = null }
+        )
     }
 
     if (historyOpen) {
@@ -1472,7 +1696,15 @@ private fun languageName(code: String, locale: Locale): String =
     Locale.forLanguageTag(code).let { if (it.country.isEmpty()) it.getDisplayLanguage(locale) else it.getDisplayName(locale) }
 
 @Composable
-private fun BrowserBar(state: BrowserState, address: AddressBarState, onHistory: () -> Unit, onAddToStart: () -> Unit) {
+private fun BrowserBar(
+    state: BrowserState,
+    address: AddressBarState,
+    tabCount: Int,
+    onShowTabs: () -> Unit,
+    onNewTab: () -> Unit,
+    onHistory: () -> Unit,
+    onAddToStart: () -> Unit
+) {
     val focus = LocalFocusManager.current
     val clipboard = LocalClipboardManager.current
     val editing = address.editing
@@ -1559,9 +1791,30 @@ private fun BrowserBar(state: BrowserState, address: AddressBarState, onHistory:
                 Icon(Icons.Filled.Refresh, stringResource(R.string.browser_reload), tint = if (state.showingStart) White.copy(alpha = 0.3f) else White)
             }
         }
+        // The number of tabs in a square, as in other browsers; opens the list of tabs.
+        val tabsLabel = stringResource(R.string.browser_tabs_desc, tabCount)
+        IconButton(onClick = onShowTabs, modifier = Modifier.semantics { contentDescription = tabsLabel }) {
+            Box(
+                Modifier.size(22.dp).border(1.8.dp, White, RoundedCornerShape(5.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    if (tabCount > 99) "99+" else stringResource(R.string.browser_count, tabCount),
+                    color = White,
+                    fontSize = if (tabCount > 9) 9.sp else 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+            }
+        }
         Box {
             IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.menu_desc), tint = White) }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.browser_new_tab)) },
+                    leadingIcon = { Icon(Icons.Filled.Add, null) },
+                    onClick = { menu = false; onNewTab() }
+                )
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.browser_forward)) },
                     leadingIcon = { Icon(Icons.AutoMirrored.Filled.ArrowForward, null) },
@@ -1858,6 +2111,24 @@ private fun BrowserSite.initial(): String {
     return String(Character.toChars(n.codePointAt(0))).uppercase()
 }
 
+/** Text fields in the browser's dialogs. */
+@Composable
+internal fun dialogFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = Amber,
+    unfocusedBorderColor = LightGray,
+    errorBorderColor = LedRed,
+    cursorColor = Amber,
+    focusedTextColor = White,
+    unfocusedTextColor = White,
+    errorTextColor = White,
+    focusedLabelColor = Amber,
+    unfocusedLabelColor = White.copy(alpha = 0.6f),
+    errorLabelColor = LedRed,
+    errorSupportingTextColor = LedRed,
+    focusedPlaceholderColor = White.copy(alpha = 0.35f),
+    unfocusedPlaceholderColor = White.copy(alpha = 0.35f)
+)
+
 /** Add or edit a start page site: its web address (checked as you type) and a name. */
 @Composable
 private fun SiteDialog(
@@ -1873,21 +2144,7 @@ private fun SiteDialog(
     LaunchedEffect(editor) { if (editor.url.isEmpty()) urlFocus.requestFocus() }
     val normalized = BrowserSitesRepository.normalizeUrl(url)
     val showError = urlEdited && url.isNotBlank() && normalized == null
-    val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedBorderColor = Amber,
-        unfocusedBorderColor = LightGray,
-        errorBorderColor = LedRed,
-        cursorColor = Amber,
-        focusedTextColor = White,
-        unfocusedTextColor = White,
-        errorTextColor = White,
-        focusedLabelColor = Amber,
-        unfocusedLabelColor = White.copy(alpha = 0.6f),
-        errorLabelColor = LedRed,
-        errorSupportingTextColor = LedRed,
-        focusedPlaceholderColor = White.copy(alpha = 0.35f),
-        unfocusedPlaceholderColor = White.copy(alpha = 0.35f)
-    )
+    val fieldColors = dialogFieldColors()
     // Reads the fields when tapped. (A local fun captured `normalized` and the Compose
     // compiler kept an early copy of it, which saved a half-typed address.)
     val save: () -> Unit = {
@@ -2347,5 +2604,5 @@ private fun HistoryRow(
 }
 
 /** "https://www.example.com/a/" → "example.com/a". */
-private fun displayAddress(url: String): String =
+internal fun displayAddress(url: String): String =
     url.removePrefix("https://").removePrefix("http://").removePrefix("www.").trimEnd('/')

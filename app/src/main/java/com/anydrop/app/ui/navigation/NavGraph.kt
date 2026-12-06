@@ -15,7 +15,7 @@ import androidx.navigation.navArgument
 import com.anydrop.app.sharedUrlFlow
 import com.anydrop.app.ui.audio.AudioScreen
 import com.anydrop.app.ui.browser.BrowserScreen
-import com.anydrop.app.ui.browser.BrowserState
+import com.anydrop.app.ui.browser.BrowserTabs
 import com.anydrop.app.ui.library.LibraryScreen
 import com.anydrop.app.ui.player.PlayerScreen
 import com.anydrop.app.ui.settings.CookieImportScreen
@@ -41,7 +41,7 @@ fun AnyDropNavGraph(
     modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier,
     scrollToTopFlow: Flow<String> = emptyFlow(),
     startDestination: String = Routes.TAPE_DECK,
-    browserState: BrowserState? = null
+    browserTabs: BrowserTabs? = null
 ) {
     // The player's rotate button locks the screen's orientation; leaving the player
     // (Back included) hands rotation back to the phone.
@@ -64,9 +64,9 @@ fun AnyDropNavGraph(
         }
 
         composable(Routes.BROWSER) {
-            if (browserState != null) {
+            if (browserTabs != null) {
                 BrowserScreen(
-                    state = browserState,
+                    tabs = browserTabs,
                     // "Analyze this page": hand the URL to the deck the same way a share does.
                     onAnalyze = { url ->
                         sharedUrlFlow.value = url

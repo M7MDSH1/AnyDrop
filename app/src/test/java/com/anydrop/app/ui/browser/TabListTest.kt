@@ -1,0 +1,93 @@
+package com.anydrop.app.ui.browser
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class TabListTest {
+
+    private val news = TabGroup(id = 100, name = "News", argb = TabList.COLORS[0])
+    private val shop = TabGroup(id = 200, name = "", argb = TabList.COLORS[1])
+
+    @Test
+    fun aGroupIsOneCardWhereItsFirstTabIs() {
+        // Tab 3 joined News later, from further down the list; tab 6's group is gone.
+        val tabs = listOf(1L to null, 2L to 100L, 4L to null, 3L to 100L, 5L to 200L, 6L to 999L)
+        assertEquals(
+            listOf(
+                TabCard.Single(1),
+                TabCard.Group(news, listOf(2L, 3L)),
+                TabCard.Single(4),
+                TabCard.Group(shop, listOf(5L)),
+                TabCard.Single(6)
+            ),
+            TabList.cards(tabs, listOf(news, shop))
+        )
+    }
+
+    @Test
+    fun closingTheTabOnScreenShowsTheNextOne_thenThePrevious() {
+        val order = listOf(1L, 2L, 3L, 4L)
+        assertEquals(3L, TabList.afterClose(order, setOf(2L), current = 2L))
+        assertEquals(3L, TabList.afterClose(order, setOf(4L), current = 4L))
+        // Its whole group closed: past the group.
+        assertEquals(4L, TabList.afterClose(order, setOf(2L, 3L), current = 2L))
+        assertEquals(2L, TabList.afterClose(order, setOf(3L, 4L), current = 4L))
+        // Another tab closed: the one on screen stays.
+        assertEquals(2L, TabList.afterClose(order, setOf(3L), current = 2L))
+        assertNull(TabList.afterClose(order, order.toSet(), current = 1L))
+    }
+
+    @Test
+    fun aNewTabGoesAfterItsTab_elseAtItsGroupsEnd_elseLast() {
+        val order = listOf(1L to null, 2L to 100L, 3L to 100L, 4L to null)
+        assertEquals(2, TabList.insertAt(order, after = 2L, groupId = 100L))
+        assertEquals(3, TabList.insertAt(order, after = null, groupId = 100L))
+        assertEquals(4, TabList.insertAt(order, after = null, groupId = null))
+        assertEquals(4, TabList.insertAt(order, after = 99L, groupId = null))
+    }
+
+    @Test
+    fun theTabsShownLongestAgoLetGoOfTheirPage_neverTheOneOnScreen() {
+        assertEquals(emptyList<Long>(), TabList.toRelease(listOf(1L, 2L, 3L), current = 3L, max = 5))
+        assertEquals(listOf(1L, 2L), TabList.toRelease(listOf(1L, 2L, 3L, 4L, 5L, 6L, 7L), current = 7L, max = 5))
+        // The one on screen is oldest in the list (shown again without being moved): skipped.
+        assertEquals(listOf(2L), TabList.toRelease(listOf(1L, 2L, 3L, 4L, 5L, 6L), current = 1L, max = 5))
+    }
+
+    @Test
+    fun newGroupsGetAColourNotUsedYet() {
+        assertEquals(TabList.COLORS[0], TabList.nextColor(emptyList()))
+        assertEquals(TabList.COLORS[2], TabList.nextColor(listOf(TabList.COLORS[0], TabList.COLORS[1])))
+        assertEquals(TabList.COLORS[0], TabList.nextColor(TabList.COLORS))
+    }
+
+    @Test
+    fun tabsAndGroupsComeBackAsKept() {
+        val saved = SavedTabs(
+            tabs = listOf(
+                SavedTab("https://example.com/a", "A page", null, id = 3),
+                SavedTab(null, "", 100, id = 5),
+                SavedTab("http://localhost:8765/clip.mp4", "", 100)
+            ),
+            groups = listOf(news),
+            current = 2
+        )
+        assertEquals(saved, TabList.fromJson(TabList.toJson(saved)))
+    }
+
+    @Test
+    fun whatCantBeUsedIsDropped() {
+        assertNull(TabList.fromJson(null))
+        assertNull(TabList.fromJson("not json"))
+        assertNull(TabList.fromJson("""{"tabs":[],"groups":[]}"""))
+        // A page that isn't a web address opens as the start page; a tab's unknown group and
+        // a group without tabs go; the tab on screen stays within the list.
+        val raw = """{"tabs":[{"url":"javascript:alert(1)","title":"x","group":7},{"url":"https://a.com","title":"A","group":100}],
+            "groups":[{"id":100,"name":"News","argb":${TabList.COLORS[0]}},{"id":300,"name":"Empty","argb":1}],"current":9}"""
+        assertEquals(
+            SavedTabs(listOf(SavedTab(null, "x", null), SavedTab("https://a.com", "A", 100)), listOf(news), current = 1),
+            TabList.fromJson(raw)
+        )
+    }
+}

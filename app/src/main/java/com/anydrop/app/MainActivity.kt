@@ -40,7 +40,7 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import com.anydrop.app.data.repository.CollectionsRepository
 import com.anydrop.app.data.repository.DownloadQueue
-import com.anydrop.app.ui.browser.rememberBrowserState
+import com.anydrop.app.ui.browser.rememberBrowserTabs
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Videocam
@@ -312,8 +312,8 @@ fun AnyDropMainScreen(
     downloadQueue: DownloadQueue? = null,
     collectionsRepository: CollectionsRepository? = null
 ) {
-    // Survives tab switches so the browser keeps its page and history.
-    val browserState = rememberBrowserState()
+    // Survives switching sections, so the browser keeps its tabs, pages and history.
+    val browserTabs = rememberBrowserTabs()
     val runningDownloads = downloadQueue?.tasks?.collectAsState()?.value.orEmpty().count { it.isActive }
     val context = LocalContext.current
     // Downloads now save to app-specific external storage (getExternalFilesDir),
@@ -369,8 +369,8 @@ fun AnyDropMainScreen(
                         NavigationBarItem(
                             selected = selected,
                             onClick = {
-                                if (selected && item.route == Routes.BROWSER && !browserState.showingStart) {
-                                    browserState.goHome()
+                                if (selected && item.route == Routes.BROWSER && !browserTabs.current.page.showingStart) {
+                                    browserTabs.current.page.goHome()
                                 } else if (selected) {
                                     scrollToTopFlow.tryEmit(item.route)
                                 } else {
@@ -424,7 +424,7 @@ fun AnyDropMainScreen(
                 modifier = Modifier.fillMaxSize(),
                 scrollToTopFlow = scrollToTopFlow,
                 startDestination = startDestination,
-                browserState = browserState
+                browserTabs = browserTabs
             )
             // Over every tab, so the undo stays while moving around; not over the player. Raised
             // above the buttons tabs keep at the bottom (the Deck's Download, the Browser's Find video).
