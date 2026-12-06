@@ -73,6 +73,14 @@ built on [yt-dlp](https://github.com/yt-dlp/yt-dlp) with a calm, modern UI.
   a page from your **history** (by day, removable, kept on the device only). A site's own
   full-screen button fills the screen with its video (a wide one turns the screen), and
   Back returns to the page where you left it.
+- **Tabs and tab groups** — open as many pages as you like and switch between them from a
+  grid that shows each page, as in Chrome or Brave. Hold a link to open it in a new tab or
+  in a group; groups have a name and a colour and can be edited, ungrouped or closed at
+  once. Tabs and groups come back after the app is closed.
+- **AnyDrop as your browser** — pick AnyDrop as the phone's default browser (or from
+  "Open with") and web links open in a new AnyDrop tab. Sharing a link offers two AnyDrops:
+  **AnyDrop** looks up the video and its qualities, **AnyDrop Browser** (the globe) opens
+  the link in the browser.
 - **Translate pages** — on a page in another language the browser offers to translate it
   into yours, or into a language you pick on the offer; **Show original** brings it back.
   Remembered per site, and also in the browser menu. The translation is done by Google
