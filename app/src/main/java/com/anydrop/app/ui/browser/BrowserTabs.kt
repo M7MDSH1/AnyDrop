@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -316,6 +317,7 @@ class BrowserTabs(private val appContext: Context) {
             val tab = BrowserTab(saved.id.takeIf { it > 0 && taken.add(it) } ?: nextId++, BrowserState(appContext), saved.groupId)
             (pageOf(i) ?: saved.url?.let { BrowserState.pageOnly(it, saved.title) })?.let(tab.page::restore)
             tabs.add(tab)
+            // shortcut: every kept picture is loaded at start (about 0.5 MB each); load them as cards show if people keep hundreds of tabs.
             if (saved.url != null) io.execute {
                 val picture = BitmapFactory.decodeFile(pictureOf(tab.id).path, BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565 })
                 // The tab's state is the screen's: set on the main thread, as reading it here can fail.
@@ -361,6 +363,13 @@ fun rememberBrowserTabs(): BrowserTabs {
         snapshotFlow { TabList.toJson(tabs.snapshot()) }.collectLatest { json ->
             delay(1000)
             tabs.keepOnDevice(json)
+        }
+    }
+    // The screen is gone (closed, or rebuilt after being saved above): its pages go with it.
+    DisposableEffect(tabs) {
+        onDispose {
+            tabs.keepOnDevice(TabList.toJson(tabs.snapshot()))
+            tabs.tabs.forEach { it.page.destroy() }
         }
     }
     return tabs
