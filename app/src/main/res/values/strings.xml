@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">AnyDrop</string>
+    <string name="share_to_browser">AnyDrop Browser</string>
 
     <!-- Brand / shared -->
     <string name="brand_wordmark">ANYDROP</string>

@@ -46,7 +46,30 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Any web link, with no host or type: this is what lists AnyDrop among the
+                 phone's browsers (default apps, "Open with"). The link opens in a new tab. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+            </intent-filter>
         </activity>
+
+        <!-- The second AnyDrop in the share sheet, "AnyDrop Browser": the shared link opens
+             in a browser tab (ShareActivity, plain "AnyDrop", looks up the video). -->
+        <activity-alias
+            android:name=".ShareToBrowser"
+            android:targetActivity=".MainActivity"
+            android:exported="true"
+            android:label="@string/share_to_browser">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- Video player for other apps' files. The VIEW video/* filter is what puts
              AnyDrop in "Open with" and in the default video player choices. An empty

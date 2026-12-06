@@ -135,9 +135,15 @@ class MainActivity : ComponentActivity() {
     // Set when the music notification opened the app: its player shows.
     private var nowPlayingRequested by mutableStateOf(false)
 
+    // A web page for the browser: a link opened with AnyDrop as the phone's browser, or text
+    // shared to "AnyDrop Browser". Cleared once its tab is open.
+    private var browserLinkRequested by mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         extractUrlFromIntent(intent)?.let { pendingSharedUrl = it }
+        // Not again when the screen is rebuilt or reopened from Recents: its tab is already there.
+        if (savedInstanceState == null) browserLinkRequested = browserLinkOf(intent)
         showUpdateRequested = intent?.getBooleanExtra(Constants.EXTRA_SHOW_UPDATE, false) == true
         if (intent?.getBooleanExtra(Constants.EXTRA_OPEN_NOW_PLAYING, false) == true) {
             intent.removeExtra(Constants.EXTRA_OPEN_NOW_PLAYING)
@@ -151,7 +157,8 @@ class MainActivity : ComponentActivity() {
             deckRequested = true
         }
         // Reopen on the tab the user last left, unless a share or the downloads list is pending (DECK).
-        val startTab = if (pendingSharedUrl != null || deckRequested) Routes.TAPE_DECK
+        val startTab = if (browserLinkRequested != null) Routes.BROWSER
+        else if (pendingSharedUrl != null || deckRequested) Routes.TAPE_DECK
         else deckSessionRepository.lastTab(Routes.TAPE_DECK)
 
         setContent {
@@ -198,6 +205,8 @@ class MainActivity : ComponentActivity() {
                 AnyDropMainScreen(
                     onNavControllerReady = { navController = it },
                     startDestination = startTab,
+                    browserLink = browserLinkRequested,
+                    onBrowserLinkOpened = { browserLinkRequested = null },
                     deckSessionRepository = deckSessionRepository,
                     downloadQueue = downloadQueue,
                     collectionsRepository = collectionsRepository
@@ -218,6 +227,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         if (intent.getBooleanExtra(Constants.EXTRA_SHOW_UPDATE, false)) showUpdateRequested = true
         if (intent.getBooleanExtra(Constants.EXTRA_OPEN_NOW_PLAYING, false)) nowPlayingRequested = true
+        browserLinkOf(intent)?.let { browserLinkRequested = it }
         if (intent.getBooleanExtra(Constants.EXTRA_SHOW_DOWNLOADS, false)) {
             showDownloadsRequest.value = true
             deckRequested = true
@@ -231,13 +241,29 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun extractUrlFromIntent(intent: Intent?): String? {
-        if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {
+        if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain" && !intent.isBrowserShare()) {
             return intent.getStringExtra(Intent.EXTRA_TEXT)?.let { text ->
                 text.extractUrl()
             }
         }
         return null
     }
+
+    private fun browserLinkOf(intent: Intent?): String? {
+        if (intent == null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return null
+        return when {
+            // Web pages only: the activity can be started directly with any address.
+            intent.action == Intent.ACTION_VIEW ->
+                intent.dataString?.takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }
+            // Words without a link are looked up, as typed in the address bar.
+            intent.action == Intent.ACTION_SEND && intent.isBrowserShare() ->
+                intent.getStringExtra(Intent.EXTRA_TEXT)?.let { LinkList.extract(it).firstOrNull() ?: it.trim() }?.ifBlank { null }
+            else -> null
+        }
+    }
+
+    // Shared to "AnyDrop Browser" (the manifest's alias of this screen), not to plain "AnyDrop".
+    private fun Intent.isBrowserShare() = component?.className?.endsWith(".ShareToBrowser") == true
 
     /** The link shared, or all of them on one line when there are several (the deck lists them). */
     private fun String.extractUrl(): String {
@@ -308,6 +334,8 @@ private val bottomNavItems = listOf(
 fun AnyDropMainScreen(
     onNavControllerReady: (NavController) -> Unit = {},
     startDestination: String = Routes.TAPE_DECK,
+    browserLink: String? = null,
+    onBrowserLinkOpened: () -> Unit = {},
     deckSessionRepository: DeckSessionRepository? = null,
     downloadQueue: DownloadQueue? = null,
     collectionsRepository: CollectionsRepository? = null
@@ -346,6 +374,19 @@ fun AnyDropMainScreen(
         onNavControllerReady(navController)
     }
     val currentDestination = navBackStackEntry?.destination
+
+    // A link from another app opens in a new tab, as in other browsers (in the tab on screen if it is empty).
+    LaunchedEffect(browserLink) {
+        val link = browserLink ?: return@LaunchedEffect
+        val page = browserTabs.current.page
+        if (page.showingStart) page.load(link) else browserTabs.open(link)
+        navController.navigate(Routes.BROWSER) {
+            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+        onBrowserLinkOpened()
+    }
 
     val showBottomBar = currentDestination?.route in bottomNavItems.map { it.route }
 
