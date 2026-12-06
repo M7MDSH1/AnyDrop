@@ -55,6 +55,9 @@
                 <data android:scheme="http" />
                 <data android:scheme="https" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
 
         <!-- The second AnyDrop in the share sheet, "AnyDrop Browser": the shared link opens
@@ -63,6 +66,8 @@
             android:name=".ShareToBrowser"
             android:targetActivity=".MainActivity"
             android:exported="true"
+            android:icon="@mipmap/ic_launcher_browser"
+            android:roundIcon="@mipmap/ic_launcher_browser"
             android:label="@string/share_to_browser">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />

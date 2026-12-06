@@ -62,6 +62,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.annotation.StringRes
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.graphics.drawable.IconCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -144,6 +147,7 @@ class MainActivity : ComponentActivity() {
         extractUrlFromIntent(intent)?.let { pendingSharedUrl = it }
         // Not again when the screen is rebuilt or reopened from Recents: its tab is already there.
         if (savedInstanceState == null) browserLinkRequested = browserLinkOf(intent)
+        publishBrowserShareShortcut()
         showUpdateRequested = intent?.getBooleanExtra(Constants.EXTRA_SHOW_UPDATE, false) == true
         if (intent?.getBooleanExtra(Constants.EXTRA_OPEN_NOW_PLAYING, false) == true) {
             intent.removeExtra(Constants.EXTRA_OPEN_NOW_PLAYING)
@@ -258,12 +262,32 @@ class MainActivity : ComponentActivity() {
             // Words without a link are looked up, as typed in the address bar.
             intent.action == Intent.ACTION_SEND && intent.isBrowserShare() ->
                 intent.getStringExtra(Intent.EXTRA_TEXT)?.let { LinkList.extract(it).firstOrNull() ?: it.trim() }?.ifBlank { null }
+            // The shortcut in the launcher's long-press menu: the browser as it was, no new page.
+            intent.action == Intent.ACTION_MAIN && intent.isBrowserShare() -> ""
             else -> null
         }
     }
 
-    // Shared to "AnyDrop Browser" (the manifest's alias of this screen), not to plain "AnyDrop".
+    // Through "AnyDrop Browser" (the manifest's alias of this screen), not plain "AnyDrop".
     private fun Intent.isBrowserShare() = component?.className?.endsWith(".ShareToBrowser") == true
+
+    /**
+     * "AnyDrop Browser" as its own icon in the share sheet's suggestions row (see res/xml/shortcuts.xml).
+     * Pushed on each start so its name follows the app's language; it also shows in the launcher's
+     * long-press menu, where it opens the browser.
+     */
+    private fun publishBrowserShareShortcut() = runCatching {
+        ShortcutManagerCompat.pushDynamicShortcut(
+            this,
+            ShortcutInfoCompat.Builder(this, "share_to_browser")
+                .setShortLabel(getString(R.string.share_to_browser))
+                .setIcon(IconCompat.createWithResource(this, R.mipmap.ic_launcher_browser))
+                .setIntent(Intent(Intent.ACTION_MAIN).setClassName(this, "com.anydrop.app.ShareToBrowser"))
+                .setCategories(setOf("com.anydrop.app.category.SHARE_TO_BROWSER"))
+                .setLongLived(true)
+                .build()
+        )
+    }
 
     /** The link shared, or all of them on one line when there are several (the deck lists them). */
     private fun String.extractUrl(): String {
@@ -375,11 +399,14 @@ fun AnyDropMainScreen(
     }
     val currentDestination = navBackStackEntry?.destination
 
-    // A link from another app opens in a new tab, as in other browsers (in the tab on screen if it is empty).
+    // A link from another app opens in a new tab, as in other browsers (in the tab on screen if it is
+    // empty); none (the launcher shortcut) just shows the browser.
     LaunchedEffect(browserLink) {
         val link = browserLink ?: return@LaunchedEffect
         val page = browserTabs.current.page
-        if (page.showingStart) page.load(link) else browserTabs.open(link)
+        if (link.isNotEmpty()) {
+            if (page.showingStart) page.load(link) else browserTabs.open(link)
+        }
         navController.navigate(Routes.BROWSER) {
             popUpTo(navController.graph.findStartDestination().id) { saveState = true }
             launchSingleTop = true

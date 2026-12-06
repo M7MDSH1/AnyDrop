@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "AnyDrop Browser" as its own icon in the share sheet's suggestions row (the shortcut is pushed
+     by MainActivity): from Android 11 the sheet's app list folds an app's two share entries into one. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <share-target android:targetClass="com.anydrop.app.ShareToBrowser">
+        <data android:mimeType="text/plain" />
+        <category android:name="com.anydrop.app.category.SHARE_TO_BROWSER" />
+    </share-target>
+</shortcuts>
