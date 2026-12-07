@@ -67,6 +67,18 @@ object TabList {
         return out
     }
 
+    /** The tab [step] places from [current] in the grid's order (a group's tabs side by side); null past either end. */
+    fun neighbour(tabs: List<Pair<Long, Long?>>, groups: List<TabGroup>, current: Long, step: Int): Long? {
+        val order = cards(tabs, groups).flatMap { card ->
+            when (card) {
+                is TabCard.Single -> listOf(card.id)
+                is TabCard.Group -> card.ids
+            }
+        }
+        val at = order.indexOf(current)
+        return if (at < 0) null else order.getOrNull(at + step)
+    }
+
     /**
      * The tab on screen once [closing] are closed: [current] if it stays, else the nearest tab
      * after it, then before it; null when none is left.

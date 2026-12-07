@@ -24,6 +24,15 @@ import android.content.Context
 import android.content.pm.ActivityInfo
 import android.view.View
 import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.AnimationVector2D
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import kotlinx.coroutines.CoroutineScope
+import kotlin.math.abs
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.runtime.rememberCoroutineScope
@@ -1318,6 +1327,11 @@ private fun BrowserPage(
             address = address,
             tabCount = tabs.tabs.size,
             onShowTabs = onShowTabs,
+            tabBeside = { step ->
+                TabList.neighbour(tabs.tabs.map { it.id to it.groupId }, tabs.groups, tab.id, step)
+                    ?.let { id -> tabs.tabs.firstOrNull { it.id == id } }
+            },
+            onPickTab = tabs::select,
             onNewTab = { tabs.open() },
             onHistory = { historyOpen = true },
             onAddToStart = {
@@ -1695,12 +1709,56 @@ private fun TranslateMessage(
 private fun languageName(code: String, locale: Locale): String =
     Locale.forLanguageTag(code).let { if (it.country.isEmpty()) it.getDisplayLanguage(locale) else it.getDisplayName(locale) }
 
+/**
+ * Swipes on the address bar, as in Chrome: sideways shows the tab beside this one (+1 the next,
+ * -1 the one before; mirrored in Arabic, as the grid is), down shows every tab. [swipe] follows
+ * the finger; a tap still reaches the field.
+ */
+private fun Modifier.tabSwipes(
+    enabled: Boolean,
+    rtl: Boolean,
+    swipe: Animatable<Offset, AnimationVector2D>,
+    scope: CoroutineScope,
+    hasTab: (step: Int) -> Boolean,
+    onSideways: (step: Int) -> Unit,
+    onDown: () -> Unit
+): Modifier = if (!enabled) this else pointerInput(rtl) {
+    val far = 48.dp.toPx()
+    fun stepOf(dx: Float) = if ((dx < 0) != rtl) 1 else -1
+    awaitEachGesture {
+        // Seen before the field sees it (Initial pass), so a swipe never turns into a tap or a scroll of the text.
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        var moved = Offset.Zero
+        var sideways: Boolean? = null // null until the finger has gone far enough to tell
+        while (true) {
+            val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+            moved += change.positionChange()
+            if (sideways == null && moved.getDistance() > viewConfiguration.touchSlop) sideways = abs(moved.x) > abs(moved.y)
+            if (sideways != null) change.consume()
+            if (!change.pressed) break
+            if (sideways == null) continue
+            // The bar follows the finger as far as a swipe needs to go (only a little when there's no tab that way).
+            val shown = if (sideways == true) Offset(moved.x.coerceIn(-far, far) / if (hasTab(stepOf(moved.x))) 1 else 4, 0f)
+            else Offset(0f, moved.y.coerceIn(0f, far) / 3)
+            scope.launch { swipe.snapTo(shown) }
+        }
+        when (sideways) {
+            true -> if (abs(moved.x) > far && hasTab(stepOf(moved.x))) onSideways(stepOf(moved.x))
+            false -> if (moved.y > far) onDown()
+            null -> Unit
+        }
+        scope.launch { swipe.animateTo(Offset.Zero) }
+    }
+}
+
 @Composable
 private fun BrowserBar(
     state: BrowserState,
     address: AddressBarState,
     tabCount: Int,
     onShowTabs: () -> Unit,
+    tabBeside: (step: Int) -> BrowserTab?,
+    onPickTab: (BrowserTab) -> Unit,
     onNewTab: () -> Unit,
     onHistory: () -> Unit,
     onAddToStart: () -> Unit
@@ -1711,6 +1769,12 @@ private fun BrowserBar(
     val field = address.field
     var menu by remember { mutableStateOf(false) }
     val display = state.currentUrl?.removePrefix("https://")?.removePrefix("http://")?.removePrefix("www.")?.trimEnd('/').orEmpty()
+    val swipe = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
+    val scope = rememberCoroutineScope()
+    val beside by rememberUpdatedState(tabBeside)
+    val pick by rememberUpdatedState(onPickTab)
+    val showTabs by rememberUpdatedState(onShowTabs)
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
 
     Row(
         Modifier.fillMaxWidth().background(Black).padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
@@ -1726,6 +1790,13 @@ private fun BrowserBar(
         Row(
             Modifier
                 .weight(1f)
+                .tabSwipes(!editing, rtl, swipe, scope, hasTab = { beside(it) != null }, onSideways = { beside(it)?.let(pick) }, onDown = { showTabs() })
+                // Moved after the swipe reading, so the moving bar doesn't change what the finger did.
+                .graphicsLayer {
+                    translationX = swipe.value.x
+                    translationY = swipe.value.y
+                    alpha = 1f - abs(swipe.value.x) / 48.dp.toPx() / 2
+                }
                 .height(48.dp)
                 .clip(CircleShape)
                 .background(MediumGray)

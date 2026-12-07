@@ -26,6 +26,19 @@ class TabListTest {
     }
 
     @Test
+    fun swipingTheAddressBarGoesThroughTheTabsAsTheGridShowsThem() {
+        // The grid: 1, News (2, 3), 4. Tab 3 joined News from after tab 4.
+        val tabs = listOf(1L to null, 2L to 100L, 4L to null, 3L to 100L)
+        assertEquals(2L, TabList.neighbour(tabs, listOf(news), current = 1, step = 1))
+        assertEquals(3L, TabList.neighbour(tabs, listOf(news), current = 2, step = 1))
+        assertEquals(4L, TabList.neighbour(tabs, listOf(news), current = 3, step = 1))
+        assertEquals(3L, TabList.neighbour(tabs, listOf(news), current = 4, step = -1))
+        assertNull(TabList.neighbour(tabs, listOf(news), current = 4, step = 1))
+        assertNull(TabList.neighbour(tabs, listOf(news), current = 1, step = -1))
+        assertNull(TabList.neighbour(tabs, listOf(news), current = 9, step = 1))
+    }
+
+    @Test
     fun closingTheTabOnScreenShowsTheNextOne_thenThePrevious() {
         val order = listOf(1L, 2L, 3L, 4L)
         assertEquals(3L, TabList.afterClose(order, setOf(2L), current = 2L))
