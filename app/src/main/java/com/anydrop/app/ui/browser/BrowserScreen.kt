@@ -24,7 +24,9 @@ import android.content.Context
 import android.content.pm.ActivityInfo
 import android.view.View
 import androidx.compose.animation.core.VectorConverter
-import androidx.compose.animation.core.AnimationVector2D
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.onSizeChanged
+import kotlin.math.sign
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -1170,6 +1172,8 @@ fun BrowserScreen(
 ) {
     val context = LocalContext.current
     var tabsOpen by rememberSaveable { mutableStateOf(false) }
+    val slideScope = rememberCoroutineScope()
+    val slide = remember { TabSlide(slideScope) }
 
     // Pages that hand over a file directly (a "Download" link to an .mp4, say).
     fun pageDownload(state: BrowserState, url: String, mime: String?, disposition: String?) {
@@ -1217,6 +1221,7 @@ fun BrowserScreen(
                 BrowserPage(
                 tab,
                 tabs,
+                slide,
                 onShowTabs = {
                     tabs.capture(tab)
                     tabsOpen = true
@@ -1248,6 +1253,7 @@ fun BrowserScreen(
 private fun BrowserPage(
     tab: BrowserTab,
     tabs: BrowserTabs,
+    slide: TabSlide,
     onShowTabs: () -> Unit,
     onAnalyze: (String) -> Unit,
     viewModel: BrowserViewModel
@@ -1268,6 +1274,14 @@ private fun BrowserPage(
         focusManager.clearFocus()
         state.load(target)
     }
+    val tabBeside: (Int) -> BrowserTab? = { step ->
+        TabList.neighbour(tabs.tabs.map { it.id to it.groupId }, tabs.groups, tab.id, step)
+            ?.let { id -> tabs.tabs.firstOrNull { it.id == id } }
+    }
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    // While the page slides: the side it moves to (-1 left, 1 right) and the tab coming in from the other side.
+    val sliding by remember { derivedStateOf { sign(slide.offset.value) } }
+    val incoming = if (sliding == 0f) null else tabBeside(tabStep(sliding, rtl))
     // A tab just opened behind this one from a held link; the message offers to switch to it.
     var openedBehind by remember { mutableStateOf<BrowserTab?>(null) }
 
@@ -1327,10 +1341,8 @@ private fun BrowserPage(
             address = address,
             tabCount = tabs.tabs.size,
             onShowTabs = onShowTabs,
-            tabBeside = { step ->
-                TabList.neighbour(tabs.tabs.map { it.id to it.groupId }, tabs.groups, tab.id, step)
-                    ?.let { id -> tabs.tabs.firstOrNull { it.id == id } }
-            },
+            slide = slide,
+            tabBeside = tabBeside,
             onPickTab = tabs::select,
             onNewTab = { tabs.open() },
             onHistory = { historyOpen = true },
@@ -1362,7 +1374,16 @@ private fun BrowserPage(
                 )
             }
         }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        Box(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .onSizeChanged { slide.width = it.width.toFloat() }
+                .graphicsLayer { translationX = slide.offset.value }
+        ) {
+            incoming?.let {
+                TabPreview(it.page, Modifier.fillMaxSize().graphicsLayer { translationX = -sliding * size.width })
+            }
             AndroidView(
                 factory = { ctx ->
                     FrameLayout(ctx).apply {
@@ -1709,45 +1730,66 @@ private fun TranslateMessage(
 private fun languageName(code: String, locale: Locale): String =
     Locale.forLanguageTag(code).let { if (it.country.isEmpty()) it.getDisplayLanguage(locale) else it.getDisplayName(locale) }
 
+/** The page sliding sideways under a finger on the address bar ([offset] px), as tabs change in Brave and Chrome. */
+private class TabSlide(val scope: CoroutineScope) {
+    val offset = Animatable(0f)
+    var width = 0f
+}
+
+/** The tab a slide by [dx] brings in: +1 the next, -1 the one before; mirrored in Arabic, as the grid is. */
+private fun tabStep(dx: Float, rtl: Boolean) = if ((dx < 0) != rtl) 1 else -1
+
 /**
- * Swipes on the address bar, as in Chrome: sideways shows the tab beside this one (+1 the next,
- * -1 the one before; mirrored in Arabic, as the grid is), down shows every tab. [swipe] follows
- * the finger; a tap still reaches the field.
+ * Swipes on the address bar, as in Brave: sideways the page follows the finger with the tab
+ * beside it coming in, and shows that tab once let go far or fast enough; down shows every tab.
+ * The bar itself stays put, and a tap still reaches the field.
  */
 private fun Modifier.tabSwipes(
     enabled: Boolean,
     rtl: Boolean,
-    swipe: Animatable<Offset, AnimationVector2D>,
-    scope: CoroutineScope,
-    hasTab: (step: Int) -> Boolean,
-    onSideways: (step: Int) -> Unit,
+    slide: TabSlide,
+    tabBeside: (step: Int) -> BrowserTab?,
+    onPick: (BrowserTab) -> Unit,
     onDown: () -> Unit
 ): Modifier = if (!enabled) this else pointerInput(rtl) {
     val far = 48.dp.toPx()
-    fun stepOf(dx: Float) = if ((dx < 0) != rtl) 1 else -1
+    val flick = 1000.dp.toPx() // per second
     awaitEachGesture {
         // Seen before the field sees it (Initial pass), so a swipe never turns into a tap or a scroll of the text.
         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        val velocity = VelocityTracker()
         var moved = Offset.Zero
         var sideways: Boolean? = null // null until the finger has gone far enough to tell
         while (true) {
             val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+            velocity.addPosition(change.uptimeMillis, change.position)
             moved += change.positionChange()
             if (sideways == null && moved.getDistance() > viewConfiguration.touchSlop) sideways = abs(moved.x) > abs(moved.y)
             if (sideways != null) change.consume()
             if (!change.pressed) break
-            if (sideways == null) continue
-            // The bar follows the finger as far as a swipe needs to go (only a little when there's no tab that way).
-            val shown = if (sideways == true) Offset(moved.x.coerceIn(-far, far) / if (hasTab(stepOf(moved.x))) 1 else 4, 0f)
-            else Offset(0f, moved.y.coerceIn(0f, far) / 3)
-            scope.launch { swipe.snapTo(shown) }
+            if (sideways != true) continue
+            // With no tab that way the page only gives a little.
+            val x = moved.x.coerceIn(-slide.width, slide.width)
+            slide.scope.launch { slide.offset.snapTo(if (tabBeside(tabStep(x, rtl)) != null) x else x / 4) }
         }
         when (sideways) {
-            true -> if (abs(moved.x) > far && hasTab(stepOf(moved.x))) onSideways(stepOf(moved.x))
+            true -> {
+                val next = tabBeside(tabStep(moved.x, rtl))
+                val vx = velocity.calculateVelocity().x
+                val go = abs(moved.x) > slide.width / 3 || (abs(vx) > flick && sign(vx) == sign(moved.x))
+                slide.scope.launch {
+                    if (next != null && go) {
+                        slide.offset.animateTo(sign(moved.x) * slide.width)
+                        onPick(next)
+                        slide.offset.snapTo(0f)
+                    } else {
+                        slide.offset.animateTo(0f)
+                    }
+                }
+            }
             false -> if (moved.y > far) onDown()
             null -> Unit
         }
-        scope.launch { swipe.animateTo(Offset.Zero) }
     }
 }
 
@@ -1757,6 +1799,7 @@ private fun BrowserBar(
     address: AddressBarState,
     tabCount: Int,
     onShowTabs: () -> Unit,
+    slide: TabSlide,
     tabBeside: (step: Int) -> BrowserTab?,
     onPickTab: (BrowserTab) -> Unit,
     onNewTab: () -> Unit,
@@ -1769,8 +1812,6 @@ private fun BrowserBar(
     val field = address.field
     var menu by remember { mutableStateOf(false) }
     val display = state.currentUrl?.removePrefix("https://")?.removePrefix("http://")?.removePrefix("www.")?.trimEnd('/').orEmpty()
-    val swipe = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
-    val scope = rememberCoroutineScope()
     val beside by rememberUpdatedState(tabBeside)
     val pick by rememberUpdatedState(onPickTab)
     val showTabs by rememberUpdatedState(onShowTabs)
@@ -1790,13 +1831,7 @@ private fun BrowserBar(
         Row(
             Modifier
                 .weight(1f)
-                .tabSwipes(!editing, rtl, swipe, scope, hasTab = { beside(it) != null }, onSideways = { beside(it)?.let(pick) }, onDown = { showTabs() })
-                // Moved after the swipe reading, so the moving bar doesn't change what the finger did.
-                .graphicsLayer {
-                    translationX = swipe.value.x
-                    translationY = swipe.value.y
-                    alpha = 1f - abs(swipe.value.x) / 48.dp.toPx() / 2
-                }
+                .tabSwipes(!editing, rtl, slide, tabBeside = { beside(it) }, onPick = { pick(it) }, onDown = { showTabs() })
                 .height(48.dp)
                 .clip(CircleShape)
                 .background(MediumGray)

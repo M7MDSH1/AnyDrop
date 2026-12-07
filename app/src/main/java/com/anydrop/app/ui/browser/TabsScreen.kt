@@ -432,7 +432,7 @@ private fun CountPill(count: Int, color: Color) {
  * back after the app was closed) shows its site's letter; the start page the app's mark.
  */
 @Composable
-private fun TabPreview(page: BrowserState, modifier: Modifier, small: Boolean = false) {
+internal fun TabPreview(page: BrowserState, modifier: Modifier, small: Boolean = false) {
     val preview = page.preview
     val image = remember(preview) { preview?.asImageBitmap() }
     Box(modifier.background(if (image != null) White else DarkGray), contentAlignment = Alignment.Center) {
