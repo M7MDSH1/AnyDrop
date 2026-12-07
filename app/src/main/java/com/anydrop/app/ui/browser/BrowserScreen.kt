@@ -25,6 +25,7 @@ import android.content.pm.ActivityInfo
 import android.view.View
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.onSizeChanged
 import kotlin.math.sign
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -35,6 +36,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import kotlinx.coroutines.CoroutineScope
 import kotlin.math.abs
+import kotlin.math.min
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.runtime.rememberCoroutineScope
@@ -255,9 +257,14 @@ class BrowserState(private val appContext: Context) {
     var preview by mutableStateOf<Bitmap?>(null)
         internal set
 
+    /** The page is coming back in a new WebView (the tab had let go of its own) and hasn't shown yet. */
+    var reloading by mutableStateOf(false)
+        internal set
+
     /** Takes [preview] from the page on screen; the start page has none. */
     fun capturePreview() {
         val wv = webView ?: return
+        if (reloading) return // nothing drawn yet (it came out black): the picture it had stays
         if (currentUrl == null) {
             preview = null
             return
@@ -629,10 +636,12 @@ class BrowserState(private val appContext: Context) {
             // As soon as the page shows, and again once it's whole: the translator runs only
             // once, and a page too empty to judge at first gets its offer the second time.
             override fun onPageCommitVisible(view: WebView, url: String?) {
+                reloading = false
                 if (translates(url)) translate(view) else offerTranslation(view, url)
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
+                reloading = false
                 if (translates(url)) translate(view) else offerTranslation(view, url)
                 isLoading = false
                 adPassOnce = false
@@ -755,6 +764,7 @@ class BrowserState(private val appContext: Context) {
         syncYouTubeScript()
         restoreFrom?.let { saved ->
             restoreFrom = null
+            reloading = true
             val url = saved.getString(KEY_URL)
             applyUserAgent(wv, url)
             // Its history too, so Back still walks the pages; just the page when that wasn't kept.
@@ -816,6 +826,7 @@ class BrowserState(private val appContext: Context) {
         webView = null
         youTubeScript = null
         isLoading = false
+        reloading = false
         (wv.parent as? ViewGroup)?.removeView(wv)
         wv.stopLoading()
         wv.destroy()
@@ -1382,7 +1393,26 @@ private fun BrowserPage(
                 .graphicsLayer { translationX = slide.offset.value }
         ) {
             incoming?.let {
-                TabPreview(it.page, Modifier.fillMaxSize().graphicsLayer { translationX = -sliding * size.width })
+                val beside = Modifier.fillMaxSize().graphicsLayer { translationX = -sliding * size.width }
+                if (it.page.showingStart) {
+                    // As it will look once shown (only a picture of it here: nothing in it answers).
+                    Box(beside) {
+                        StartPage(
+                            sites = sites,
+                            recent = history.take(5),
+                            onOpenHistory = {},
+                            showRestore = sites != BrowserSitesRepository.DEFAULT_SITES,
+                            onOpen = {},
+                            onAdd = {},
+                            onEdit = {},
+                            onMoveToTop = {},
+                            onRemove = {},
+                            onRestore = {}
+                        )
+                    }
+                } else {
+                    TabPreview(it.page, beside)
+                }
             }
             AndroidView(
                 factory = { ctx ->
@@ -1395,6 +1425,14 @@ private fun BrowserPage(
                 },
                 modifier = Modifier.fillMaxSize()
             )
+            // Until the page shows, its picture rather than a blank page (3 s at most).
+            if (state.reloading) {
+                LaunchedEffect(Unit) {
+                    delay(3000)
+                    state.reloading = false
+                }
+                if (state.preview != null) TabPreview(state, Modifier.fillMaxSize())
+            }
             if (state.showingStart) {
                 StartPage(
                     sites = sites,
@@ -1732,7 +1770,8 @@ private fun languageName(code: String, locale: Locale): String =
 
 /** The page sliding sideways under a finger on the address bar ([offset] px), as tabs change in Brave and Chrome. */
 private class TabSlide(val scope: CoroutineScope) {
-    val offset = Animatable(0f)
+    // Pixels, so done within half of one (as Compose has it for offsets), not the default hundredth: no waiting on motion nobody sees.
+    val offset = Animatable(0f, visibilityThreshold = 0.5f)
     var width = 0f
 }
 
@@ -1753,20 +1792,28 @@ private fun Modifier.tabSwipes(
     onDown: () -> Unit
 ): Modifier = if (!enabled) this else pointerInput(rtl) {
     val far = 48.dp.toPx()
-    val flick = 1000.dp.toPx() // per second
+    val commit = 90.dp.toPx()
     awaitEachGesture {
         // Seen before the field sees it (Initial pass), so a swipe never turns into a tap or a scroll of the text.
         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-        val velocity = VelocityTracker()
+        // Every point the screen took (one per frame gave flicks the wrong speed), but not the lift: it repeats
+        // the last point a moment later, which reads as the finger stopping (Android leaves it out too).
+        val velocity = VelocityTracker().apply { addPointerInputChange(down) }
+        var lastMove = down.uptimeMillis
         var moved = Offset.Zero
         var sideways: Boolean? = null // null until the finger has gone far enough to tell
         while (true) {
             val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
-            velocity.addPosition(change.uptimeMillis, change.position)
             moved += change.positionChange()
             if (sideways == null && moved.getDistance() > viewConfiguration.touchSlop) sideways = abs(moved.x) > abs(moved.y)
             if (sideways != null) change.consume()
-            if (!change.pressed) break
+            if (!change.pressed) {
+                // Held still before letting go (over 40 ms, as Android counts it): no flick.
+                if (change.uptimeMillis - lastMove > 40) velocity.resetTracking()
+                break
+            }
+            velocity.addPointerInputChange(change)
+            lastMove = change.uptimeMillis
             if (sideways != true) continue
             // With no tab that way the page only gives a little.
             val x = moved.x.coerceIn(-slide.width, slide.width)
@@ -1775,8 +1822,11 @@ private fun Modifier.tabSwipes(
         when (sideways) {
             true -> {
                 val next = tabBeside(tabStep(moved.x, rtl))
+                // Where the page would be 1/30 s on at the speed it was let go at (half a screen more at most):
+                // past 90dp or a third of the screen it goes on to the tab. Chromium's own rule, so Brave's too.
                 val vx = velocity.calculateVelocity().x
-                val go = abs(moved.x) > slide.width / 3 || (abs(vx) > flick && sign(vx) == sign(moved.x))
+                val ahead = moved.x + (vx / 30).coerceIn(-slide.width / 2, slide.width / 2)
+                val go = abs(ahead) > min(commit, slide.width / 3) && sign(ahead) == sign(moved.x)
                 slide.scope.launch {
                     if (next != null && go) {
                         slide.offset.animateTo(sign(moved.x) * slide.width)

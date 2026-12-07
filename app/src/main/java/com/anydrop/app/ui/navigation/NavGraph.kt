@@ -69,8 +69,8 @@ fun AnyDropNavGraph(
         navController = navController,
         startDestination = startDestination,
         modifier = modifier,
-        enterTransition = { if (atOnce()) EnterTransition.None else fadeIn(tween(700)) },
-        exitTransition = { if (atOnce()) ExitTransition.None else fadeOut(tween(700)) }
+        enterTransition = { if (atOnce()) EnterTransition.None else fadeIn(tween(250)) },
+        exitTransition = { if (atOnce()) ExitTransition.None else fadeOut(tween(250)) }
     ) {
         composable(Routes.TAPE_DECK) {
             TapeDeckScreen()
