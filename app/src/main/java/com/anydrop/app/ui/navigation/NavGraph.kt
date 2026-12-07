@@ -1,6 +1,13 @@
 package com.anydrop.app.ui.navigation
 
 import android.app.Activity
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.navigation.NavBackStackEntry
 import android.content.pm.ActivityInfo
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -54,10 +61,16 @@ fun AnyDropNavGraph(
         }
     }
 
+    // A video's picture can't fade with the screen: it stayed on as a box over the screen fading
+    // in or out. To, from and between videos the screen changes at once; elsewhere it fades.
+    fun AnimatedContentTransitionScope<NavBackStackEntry>.atOnce() =
+        initialState.destination.route == Routes.PLAYER || targetState.destination.route == Routes.PLAYER
     NavHost(
         navController = navController,
         startDestination = startDestination,
-        modifier = modifier
+        modifier = modifier,
+        enterTransition = { if (atOnce()) EnterTransition.None else fadeIn(tween(700)) },
+        exitTransition = { if (atOnce()) ExitTransition.None else fadeOut(tween(700)) }
     ) {
         composable(Routes.TAPE_DECK) {
             TapeDeckScreen()
