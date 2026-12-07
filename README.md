@@ -4,7 +4,7 @@
 platforms like YouTube, TikTok, Instagram, Facebook, X, Reddit, and more. It's
 built on [yt-dlp](https://github.com/yt-dlp/yt-dlp) with a calm, modern UI.
 
-> Created and maintained by **M7MDSH**. © 2026. Licensed under **GPL-3.0**. **v2.4.0**
+> Created and maintained by **M7MDSH**. © 2026. Licensed under **GPL-3.0**. **v2.4.1**
 
 ## What it looks like
 
@@ -74,8 +74,9 @@ built on [yt-dlp](https://github.com/yt-dlp/yt-dlp) with a calm, modern UI.
   full-screen button fills the screen with its video (a wide one turns the screen), and
   Back returns to the page where you left it.
 - **Tabs and tab groups** — open as many pages as you like and switch between them from a
-  grid that shows each page, as in Chrome or Brave. Hold a link to open it in a new tab or
-  in a group; groups have a name and a colour and can be edited, ungrouped or closed at
+  grid that shows each page, as in Chrome or Brave, or by swiping the address bar sideways:
+  the page slides away as the next tab comes in (swipe down to see them all). Hold a link to
+  open it in a new tab or in a group; groups have a name and a colour and can be edited, ungrouped or closed at
   once. Tabs and groups come back after the app is closed.
 - **AnyDrop as your browser** — pick AnyDrop as the phone's default browser (or from
   "Open with") and web links open in a new AnyDrop tab. Sharing a link offers two AnyDrops:
