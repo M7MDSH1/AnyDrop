@@ -3,8 +3,18 @@ package com.anydrop.app.ui.player
 import com.anydrop.app.ui.theme.AccentText
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.anydrop.app.ui.theme.AppFont
+import android.content.Context
+import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.SystemClock
+import androidx.compose.foundation.Image
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -126,6 +136,9 @@ internal fun AudioPlayerContent(
     var showTimer by remember { mutableStateOf(false) }
     val currentId by rememberUpdatedState(current.id)
     val followSong by rememberUpdatedState(onCurrentChange)
+    val cover by produceState<ImageBitmap?>(null, current.id) {
+        value = withContext(Dispatchers.IO) { coverOf(context, current) }
+    }
 
     // Connect to the background PlaybackService once; it outlives this screen.
     DisposableEffect(Unit) {
@@ -248,12 +261,17 @@ internal fun AudioPlayerContent(
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    if (videoAsAudio) Icons.Filled.Headphones else Icons.Default.MusicNote,
-                    contentDescription = null,
-                    tint = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.88f),
-                    modifier = Modifier.size(88.dp)
-                )
+                val picture = cover
+                if (picture != null) {
+                    Image(picture, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                } else {
+                    Icon(
+                        if (videoAsAudio) Icons.Filled.Headphones else Icons.Default.MusicNote,
+                        contentDescription = null,
+                        tint = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.88f),
+                        modifier = Modifier.size(88.dp)
+                    )
+                }
             }
             Spacer(Modifier.height(24.dp))
             Text(
@@ -491,6 +509,28 @@ private fun SleepTimerDialog(isSet: Boolean, onPick: (Int?) -> Unit, onDismiss: 
         }
     )
 }
+
+/**
+ * The cover picture saved inside a song (AnyDrop writes the video's cover into the songs it
+ * saves, and bought music has its album's); null when there is none or the file can't be read.
+ */
+private fun coverOf(context: Context, item: MediaItem): ImageBitmap? = runCatching {
+    val retriever = MediaMetadataRetriever()
+    val bytes = try {
+        retriever.setDataSource(context, item.localUri ?: Uri.fromFile(File(item.localFilePath)))
+        retriever.embeddedPicture
+    } finally {
+        retriever.release()
+    }
+    bytes?.let {
+        // Shown at most 240dp wide: an album's 3000 px cover is read at a fraction of its size.
+        val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(it, 0, it.size, size)
+        var sample = 1
+        while (maxOf(size.outWidth, size.outHeight) / (sample * 2) >= 720) sample *= 2
+        BitmapFactory.decodeByteArray(it, 0, it.size, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
+    }
+}.getOrNull()
 
 /** A song (or a video's sound) as the service plays it, titled for its notification. */
 private fun MediaItem.toPlayable(): Media3Item {
