@@ -27,6 +27,7 @@ import androidx.compose.animation.core.VectorConverter
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.core.view.doOnAttach
 import kotlin.math.sign
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -36,7 +37,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import kotlinx.coroutines.CoroutineScope
 import kotlin.math.abs
-import kotlin.math.min
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.runtime.rememberCoroutineScope
@@ -257,14 +257,17 @@ class BrowserState(private val appContext: Context) {
     var preview by mutableStateOf<Bitmap?>(null)
         internal set
 
-    /** The page is coming back in a new WebView (the tab had let go of its own) and hasn't shown yet. */
-    var reloading by mutableStateOf(false)
+    /**
+     * The tab's picture is over its page until the page has drawn: a page coming back in a new
+     * WebView (the tab had let go of its own), or a WebView just put back on screen (a black frame).
+     */
+    var covered by mutableStateOf(false)
         internal set
 
     /** Takes [preview] from the page on screen; the start page has none. */
     fun capturePreview() {
         val wv = webView ?: return
-        if (reloading) return // nothing drawn yet (it came out black): the picture it had stays
+        if (covered) return // nothing drawn yet (it came out black): the picture it had stays
         if (currentUrl == null) {
             preview = null
             return
@@ -522,6 +525,14 @@ class BrowserState(private val appContext: Context) {
     fun obtainWebView(context: Context): WebView {
         webView?.let { existing ->
             (existing.parent as? ViewGroup)?.removeView(existing)
+            // Back on screen: the picture goes once the page is ready to draw there.
+            existing.doOnAttach {
+                existing.postVisualStateCallback(0, object : WebView.VisualStateCallback() {
+                    override fun onComplete(requestId: Long) {
+                        covered = false
+                    }
+                })
+            }
             return existing
         }
         val wv = WebView(context)
@@ -636,12 +647,12 @@ class BrowserState(private val appContext: Context) {
             // As soon as the page shows, and again once it's whole: the translator runs only
             // once, and a page too empty to judge at first gets its offer the second time.
             override fun onPageCommitVisible(view: WebView, url: String?) {
-                reloading = false
+                covered = false
                 if (translates(url)) translate(view) else offerTranslation(view, url)
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
-                reloading = false
+                covered = false
                 if (translates(url)) translate(view) else offerTranslation(view, url)
                 isLoading = false
                 adPassOnce = false
@@ -764,7 +775,6 @@ class BrowserState(private val appContext: Context) {
         syncYouTubeScript()
         restoreFrom?.let { saved ->
             restoreFrom = null
-            reloading = true
             val url = saved.getString(KEY_URL)
             applyUserAgent(wv, url)
             // Its history too, so Back still walks the pages; just the page when that wasn't kept.
@@ -806,6 +816,8 @@ class BrowserState(private val appContext: Context) {
         currentUrl = state.getString(KEY_URL) ?: return
         pageTitle = state.getString(KEY_TITLE).orEmpty()
         restoreFrom = state
+        // Set here, not as the WebView is made: by then the tab's first frame had shown it bare (a black flash).
+        covered = true
     }
 
     /**
@@ -826,7 +838,7 @@ class BrowserState(private val appContext: Context) {
         webView = null
         youTubeScript = null
         isLoading = false
-        reloading = false
+        covered = false
         (wv.parent as? ViewGroup)?.removeView(wv)
         wv.stopLoading()
         wv.destroy()
@@ -1426,10 +1438,10 @@ private fun BrowserPage(
                 modifier = Modifier.fillMaxSize()
             )
             // Until the page shows, its picture rather than a blank page (3 s at most).
-            if (state.reloading) {
+            if (state.covered) {
                 LaunchedEffect(Unit) {
                     delay(3000)
-                    state.reloading = false
+                    state.covered = false
                 }
                 if (state.preview != null) TabPreview(state, Modifier.fillMaxSize())
             }
@@ -1822,11 +1834,7 @@ private fun Modifier.tabSwipes(
         when (sideways) {
             true -> {
                 val next = tabBeside(tabStep(moved.x, rtl))
-                // Where the page would be 1/30 s on at the speed it was let go at (half a screen more at most):
-                // past 90dp or a third of the screen it goes on to the tab. Chromium's own rule, so Brave's too.
-                val vx = velocity.calculateVelocity().x
-                val ahead = moved.x + (vx / 30).coerceIn(-slide.width / 2, slide.width / 2)
-                val go = abs(ahead) > min(commit, slide.width / 3) && sign(ahead) == sign(moved.x)
+                val go = TabList.slideGoesOn(moved.x, velocity.calculateVelocity().x, slide.width, commit)
                 slide.scope.launch {
                     if (next != null && go) {
                         slide.offset.animateTo(sign(moved.x) * slide.width)

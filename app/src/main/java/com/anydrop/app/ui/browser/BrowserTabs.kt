@@ -25,6 +25,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.Executors
+import kotlin.math.abs
+import kotlin.math.min
+import kotlin.math.sign
 
 /** A tab group: its name (may be blank) and colour (ARGB). */
 data class TabGroup(val id: Long, val name: String, val argb: Long)
@@ -77,6 +80,16 @@ object TabList {
         }
         val at = order.indexOf(current)
         return if (at < 0) null else order.getOrNull(at + step)
+    }
+
+    /**
+     * Whether a page slid [moved] px under the finger, let go at [speed] px/s, goes on to the tab beside, as
+     * Chromium (so Brave too) decides: where it would be 1/30 s on at that speed (half the [width] more at most)
+     * is past [commit] or a third of the width, on the side it was going.
+     */
+    fun slideGoesOn(moved: Float, speed: Float, width: Float, commit: Float): Boolean {
+        val ahead = moved + (speed / 30).coerceIn(-width / 2, width / 2)
+        return abs(ahead) > min(commit, width / 3) && sign(ahead) == sign(moved)
     }
 
     /**
@@ -212,6 +225,8 @@ class BrowserTabs(private val appContext: Context) {
             capture(it)
             it.page.pauseMedia()
         }
+        // Its WebView comes back on screen: under its picture until it has drawn there.
+        if (tab.id != currentId && tab.id in live) tab.page.covered = true
         currentId = tab.id
         live.remove(tab.id)
         live.add(tab.id)

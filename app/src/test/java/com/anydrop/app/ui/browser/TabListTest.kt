@@ -1,7 +1,9 @@
 package com.anydrop.app.ui.browser
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TabListTest {
@@ -36,6 +38,19 @@ class TabListTest {
         assertNull(TabList.neighbour(tabs, listOf(news), current = 4, step = 1))
         assertNull(TabList.neighbour(tabs, listOf(news), current = 1, step = -1))
         assertNull(TabList.neighbour(tabs, listOf(news), current = 9, step = 1))
+    }
+
+    @Test
+    fun aSlideGoesOnWhenFarOrFastEnough_asInChromium() {
+        // A 1280 px wide phone at 3x: 90dp is 270 px.
+        fun goes(moved: Float, speed: Float, width: Float = 1280f) = TabList.slideGoesOn(moved, speed, width, commit = 270f)
+        assertFalse(goes(-150f, -190f))       // 50dp, slowly: springs back
+        assertTrue(goes(-180f, -4400f))       // 60dp, flicked
+        assertTrue(goes(300f, 300f))          // 100dp, slowly
+        assertFalse(goes(100f, -6000f))       // flicked back against the slide: stays
+        assertFalse(goes(30f, -100000f))      // so far back it would cross: never the other way
+        assertTrue(goes(30f, 100000f))        // the fling counts half the width at most, which is enough
+        assertTrue(goes(210f, 0f, width = 600f)) // narrow screen: a third of it (200 px) is less than 90dp
     }
 
     @Test
