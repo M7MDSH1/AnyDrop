@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -22,8 +24,22 @@ android {
         }
     }
 
+    // Release signing from keystore.properties beside settings.gradle.kts (git-ignored: storeFile, storePassword,
+    // keyAlias, keyPassword), so `gradlew assembleRelease` signs on its own. Without it, sign in Android Studio as before.
+    val keystore = rootProject.file("keystore.properties")
+    signingConfigs {
+        if (keystore.exists()) create("release") {
+            val p = Properties().apply { keystore.inputStream().use { load(it) } }
+            storeFile = file(p.getProperty("storeFile"))
+            storePassword = p.getProperty("storePassword")
+            keyAlias = p.getProperty("keyAlias")
+            keyPassword = p.getProperty("keyPassword")
+        }
+    }
+
     buildTypes {
         release {
+            if (keystore.exists()) signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
