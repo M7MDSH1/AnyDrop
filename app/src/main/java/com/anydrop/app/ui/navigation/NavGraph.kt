@@ -28,6 +28,7 @@ import com.anydrop.app.ui.library.LibraryScreen
 import com.anydrop.app.ui.player.PlayerScreen
 import com.anydrop.app.ui.settings.CookieImportScreen
 import com.anydrop.app.ui.settings.SettingsScreen
+import com.anydrop.app.ui.statuses.StatusesScreen
 import com.anydrop.app.ui.tape_deck.TapeDeckScreen
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -42,6 +43,7 @@ object Routes {
     const val SETTINGS = "settings"
     /** [compress]: open as "Compress" instead of the editor. */
     const val EDIT = "edit/{mediaId}?compress={compress}"
+    const val STATUSES = "statuses"
     const val COOKIE_IMPORT = "cookie_import"
 }
 
@@ -76,7 +78,7 @@ fun AnyDropNavGraph(
         exitTransition = { if (atOnce()) ExitTransition.None else fadeOut(tween(250)) }
     ) {
         composable(Routes.TAPE_DECK) {
-            TapeDeckScreen()
+            TapeDeckScreen(onOpenStatuses = { navController.navigate(Routes.STATUSES) })
         }
 
         composable(Routes.BROWSER) {
@@ -117,6 +119,10 @@ fun AnyDropNavGraph(
         ) {
             // Only while the editor is still open: "Saved" can land just as the user goes back.
             EditVideoScreen(onBack = { navController.popBackStack(Routes.EDIT, inclusive = true) })
+        }
+
+        composable(Routes.STATUSES) {
+            StatusesScreen(onBack = { navController.popBackStack(Routes.STATUSES, inclusive = true) })
         }
 
         composable(Routes.AUDIO) {

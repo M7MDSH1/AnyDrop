@@ -10,6 +10,8 @@ object Constants {
     const val EXTRA_SHOW_DOWNLOADS = "com.anydrop.app.SHOW_DOWNLOADS"
     /** The music notification was tapped: open the player for what's playing. */
     const val EXTRA_OPEN_NOW_PLAYING = "com.anydrop.app.OPEN_NOW_PLAYING"
+    /** The viewer shows a file another app keeps (a WhatsApp status): no Delete. */
+    const val EXTRA_KEEP_FILE = "com.anydrop.app.KEEP_FILE"
 
     // In-app updates from the project's GitHub releases.
     const val GITHUB_REPO = "M7MDSH1/AnyDrop"

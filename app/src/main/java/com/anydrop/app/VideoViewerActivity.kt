@@ -51,7 +51,13 @@ class VideoViewerActivity : ComponentActivity() {
             AnyDropTheme(darkTheme = darkMode) {
                 val playerViewModel: PlayerViewModel = hiltViewModel()
                 LaunchedEffect(uri) {
-                    playerViewModel.openExternal(uri, title, isImage = type.startsWith("image/"), isAudio = type.startsWith("audio/"))
+                    playerViewModel.openExternal(
+                        uri,
+                        title,
+                        isImage = type.startsWith("image/"),
+                        isAudio = type.startsWith("audio/"),
+                        canDelete = !intent.getBooleanExtra(Constants.EXTRA_KEEP_FILE, false)
+                    )
                 }
                 PlayerScreen(
                     viewModel = playerViewModel,

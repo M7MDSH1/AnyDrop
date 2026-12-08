@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.filled.RadioButtonChecked
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DonutLarge
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.ui.semantics.Role
@@ -144,7 +145,8 @@ import com.anydrop.app.ui.theme.tracked
 
 @Composable
 fun TapeDeckScreen(
-    viewModel: TapeDeckViewModel = hiltViewModel()
+    viewModel: TapeDeckViewModel = hiltViewModel(),
+    onOpenStatuses: () -> Unit = {}
 ) {
     val url by viewModel.url.collectAsState()
     val downloadState by viewModel.downloadState.collectAsState()
@@ -255,7 +257,7 @@ fun TapeDeckScreen(
             .verticalScroll(scrollState)
             .padding(horizontal = 20.dp, vertical = 20.dp)
     ) {
-        DeckHeader()
+        DeckHeader(onOpenStatuses)
 
         Spacer(modifier = Modifier.height(16.dp))
 
@@ -517,13 +519,20 @@ fun TapeDeckScreen(
     }
 }
 
-/** The app mark and name; the screen's only header. */
+/** The app mark and name, the screen's only header, and WhatsApp statuses at its end. */
 @Composable
-private fun DeckHeader() {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(40.dp)) {
+private fun DeckHeader(onOpenStatuses: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(40.dp)) {
         AppMark(28.dp)
         Spacer(Modifier.width(10.dp))
-        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge, color = White)
+        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge, color = White, modifier = Modifier.weight(1f))
+        PillButton(
+            stringResource(R.string.statuses_entry),
+            onClick = onOpenStatuses,
+            style = PillStyle.Ghost,
+            small = true,
+            icon = Icons.Filled.DonutLarge
+        )
     }
 }
 
