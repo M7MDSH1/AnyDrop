@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -71,7 +72,8 @@ fun MediaItemDropdown(
     onDelete: () -> Unit,
     onInfo: () -> Unit,
     onAddToCollection: (() -> Unit)? = null,
-    onRename: (() -> Unit)? = null
+    onRename: (() -> Unit)? = null,
+    onSaveSound: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
@@ -88,6 +90,13 @@ fun MediaItemDropdown(
                 text = { Text(stringResource(R.string.add_to_collection), fontFamily = AppFont) },
                 leadingIcon = { Icon(Icons.Default.CreateNewFolder, null, tint = AccentText) },
                 onClick = { onDismiss(); add() }
+            )
+        }
+        onSaveSound?.let { save ->
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.menu_save_sound), fontFamily = AppFont) },
+                leadingIcon = { Icon(Icons.Default.MusicNote, null, tint = AccentText) },
+                onClick = { onDismiss(); save() }
             )
         }
         onRename?.let { rename ->

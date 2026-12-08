@@ -432,6 +432,11 @@
     <string name="rename_invalid">اكتب اسمًا للملف.</string>
     <string name="rename_taken">يوجد ملف بهذا الاسم بالفعل.</string>
     <string name="rename_failed">تعذّرت إعادة تسمية هذا الملف.</string>
+    <string name="menu_save_sound">حفظ الصوت</string>
+    <string name="sound_saving">جارٍ حفظ الصوت…</string>
+    <string name="sound_saved">تم حفظ الصوت. تجده في الصوتيات.</string>
+    <string name="sound_already_saved">هذا الصوت موجود في الصوتيات بالفعل.</string>
+    <string name="sound_failed">تعذّر حفظ الصوت.</string>
     <string name="fetching_playlist">جارٍ قراءة قائمة التشغيل…</string>
     <string name="playlist_count">قائمة التشغيل · %1$d</string>
     <string name="playlist_hint">اختر الفيديوهات التي تريد تنزيلها، أو نزّلها كلها.</string>

@@ -994,6 +994,21 @@ class LibraryRepository(private val context: Context) {
         return File(getAudioDir(), buildFileName(title, url, quality, "m4a")).absolutePath
     }
 
+    /** The file behind [item] as a path ffmpeg and MediaExtractor can open, or null. */
+    fun readablePath(item: MediaItem): String? {
+        val uri = item.localUri
+        val path = if (uri?.scheme == "content") {
+            @Suppress("DEPRECATION")
+            runCatching {
+                context.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.DATA), null, null, null)
+                    ?.use { if (it.moveToFirst()) it.getString(0) else null }
+            }.getOrNull()
+        } else {
+            uri?.path ?: item.localFilePath
+        }
+        return path?.takeIf { File(it).canRead() }
+    }
+
     fun getImageOutputPath(url: String, title: String = "", quality: String = ""): String {
         return File(getImageDir(), buildFileName(title, url, quality, "jpg")).absolutePath
     }

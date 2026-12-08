@@ -304,6 +304,16 @@ class DownloadRepository(
     }
 
     /**
+     * "Save sound" (Library): [videoPath]'s sound becomes the song [outputPath] in AnyDrop's Audio
+     * folder, titled [title] by [artist], and goes to the phone's music like a downloaded song.
+     */
+    suspend fun saveSound(videoPath: String, outputPath: String, title: String, artist: String): Boolean =
+        withContext(ioDispatcher) {
+            ytDlpEngine.saveSound(videoPath, File(outputPath), YtDlpEngine.SongTags(title = title, artist = artist)) &&
+                reexportToMediaStore(outputPath)
+        }
+
+    /**
      * Make a finished download visible to OTHER apps (Gallery, WhatsApp, etc.) by
      * copying it into the public MediaStore collection. Files in the app-private
      * folder (Android/data/...) are invisible to other apps and to the media

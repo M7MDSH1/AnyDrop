@@ -2,9 +2,12 @@ package com.anydrop.app.ui.library
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.anydrop.app.R
 import com.anydrop.app.data.model.MediaItem
 import com.anydrop.app.data.repository.CollectionsRepository
 import com.anydrop.app.data.repository.DeletionResult
+import com.anydrop.app.data.repository.DownloadRepository
+import com.anydrop.app.data.repository.FileNameHelper
 import com.anydrop.app.data.repository.LibraryRepository
 import com.anydrop.app.data.repository.LibraryScope
 import com.anydrop.app.data.repository.MediaCollection
@@ -27,13 +30,15 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import javax.inject.Inject
 
 @HiltViewModel
 class LibraryViewModel @Inject constructor(
     private val libraryRepository: LibraryRepository,
     private val collectionsRepository: CollectionsRepository,
-    private val progressRepository: PlaybackProgressRepository
+    private val progressRepository: PlaybackProgressRepository,
+    private val downloadRepository: DownloadRepository
 ) : ViewModel() {
 
     private val _allItems = MutableStateFlow<List<MediaItem>>(emptyList())
@@ -176,6 +181,37 @@ class LibraryViewModel @Inject constructor(
                 libraryRepository.refreshLibrary()
             }
             onResult(result)
+        }
+    }
+
+    // Sounds being saved, so a second tap doesn't write the same file twice.
+    private val savingSounds = mutableSetOf<String>()
+
+    /**
+     * "Save sound": [video]'s sound becomes a song in the Audio tab, no new download.
+     * [onMessage] (main thread) gets what to tell the user.
+     */
+    fun saveSound(video: MediaItem, onMessage: (Int) -> Unit) {
+        viewModelScope.launch {
+            val title = FileNameHelper.songTitle(video.title)
+            val out = libraryRepository.getAudioOutputPath(video.url, title, "audio")
+            if (out in savingSounds) return@launch onMessage(R.string.sound_saving)
+            // Already in Audio: AnyDrop's own copy, or the phone's music copy of it (older songs).
+            val name = File(out).name
+            val there = withContext(Dispatchers.IO) { File(out).exists() } ||
+                libraryRepository.audioItems.value.any { FileNameHelper.isGalleryCopyOf(File(it.localFilePath).name, name) }
+            if (there) return@launch onMessage(R.string.sound_already_saved)
+            val path = withContext(Dispatchers.IO) { libraryRepository.readablePath(video) }
+                ?: return@launch onMessage(R.string.sound_failed)
+            savingSounds += out
+            onMessage(R.string.sound_saving)
+            val saved = try {
+                downloadRepository.saveSound(path, out, title, video.creator)
+            } finally {
+                savingSounds -= out
+            }
+            if (saved) libraryRepository.refreshLibrary()
+            onMessage(if (saved) R.string.sound_saved else R.string.sound_failed)
         }
     }
 

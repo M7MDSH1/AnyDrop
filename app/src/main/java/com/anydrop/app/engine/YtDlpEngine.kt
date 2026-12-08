@@ -339,6 +339,40 @@ class YtDlpEngine(
         }
     }
 
+    /**
+     * "Save sound": [video]'s sound as a song at [out], labelled with [tags]. AAC sound (most MP4s)
+     * is copied as it is; other sound (WebM's Opus or Vorbis) is turned into AAC by ffmpeg.
+     * False when the sound can't be had; nothing is left behind then.
+     */
+    fun saveSound(video: String, out: File, tags: SongTags): Boolean {
+        val tmp = File(out.parentFile, ".temp_sound_${partialKey(out.absolutePath)}.m4a")
+        val copied = MediaMuxerUtil.audioMime(video) == android.media.MediaFormat.MIMETYPE_AUDIO_AAC &&
+            MediaMuxerUtil.extractAudio(video, tmp.absolutePath)
+        if (!(copied || soundToAac(video, tmp)) || !tmp.renameTo(out)) {
+            tmp.delete()
+            return false
+        }
+        tagSong(out, tags)
+        return true
+    }
+
+    private fun soundToAac(video: String, out: File): Boolean {
+        if (!ffmpegUsable) return false
+        return try {
+            val process = ffmpegProcess(
+                "-y", "-hide_banner", "-loglevel", "error", "-i", video,
+                "-map", "0:a:0", "-vn", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out.absolutePath
+            )
+            val log = process.inputStream.bufferedReader().readText()
+            val ok = process.waitFor(10, TimeUnit.MINUTES) && process.exitValue() == 0 && out.length() > 0
+            if (!ok) Log.w(TAG, "Sound not saved: ${log.take(300)}")
+            ok
+        } catch (e: Exception) {
+            Log.w(TAG, "Sound not saved", e)
+            false
+        }
+    }
+
     /** Saves a small file (a cover picture) from the web. False when it can't be had. */
     private fun fetchSmallFile(url: String, into: File): Boolean = try {
         val connection = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {

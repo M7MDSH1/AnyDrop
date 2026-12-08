@@ -477,6 +477,9 @@ fun LibraryScreen(
                         onAddToCollection = { addTargets = listOf(item) },
                         onDelete = { selectedIds = setOf(item.id); showDeleteConfirm = true },
                         onRename = { renameTarget = item },
+                        onSaveSound = if (item.isImage || item.isAudio) null else ({
+                            viewModel.saveSound(item) { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+                        }),
                         onInfo = { infoItem = item }
                     )
                 }
@@ -619,6 +622,7 @@ private fun LibraryCard(
     onAddToCollection: () -> Unit = {},
     onDelete: () -> Unit = {},
     onRename: () -> Unit = {},
+    onSaveSound: (() -> Unit)? = null,
     onInfo: () -> Unit = {}
 ) {
     var menuOpen by remember { mutableStateOf(false) }
@@ -701,7 +705,8 @@ private fun LibraryCard(
                     onDelete = onDelete,
                     onInfo = onInfo,
                     onAddToCollection = onAddToCollection,
-                    onRename = onRename
+                    onRename = onRename,
+                    onSaveSound = onSaveSound
                 )
             }
         }

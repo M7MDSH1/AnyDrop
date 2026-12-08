@@ -38,6 +38,17 @@ object MediaMuxerUtil {
         false
     }
 
+    /** The type of [path]'s first sound track (AAC is [MediaFormat.MIMETYPE_AUDIO_AAC]); null when it has none. */
+    fun audioMime(path: String): String? = runCatching {
+        val extractor = MediaExtractor()
+        try {
+            extractor.setDataSource(path)
+            findTrack(extractor, "audio/")?.let { extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME) }
+        } finally {
+            extractor.release()
+        }
+    }.getOrNull()
+
     /** yt-dlp's HLS downloader leaves raw MPEG-TS in the file when ffmpeg can't fix it up. */
     fun isMpegTs(file: File): Boolean = runCatching {
         file.inputStream().use { input ->

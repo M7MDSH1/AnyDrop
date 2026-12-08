@@ -428,6 +428,11 @@
     <string name="rename_invalid">Type a name for the file.</string>
     <string name="rename_taken">A file with that name already exists.</string>
     <string name="rename_failed">Couldn\'t rename this file.</string>
+    <string name="menu_save_sound">Save sound</string>
+    <string name="sound_saving">Saving the sound…</string>
+    <string name="sound_saved">Sound saved. It\'s in Audio.</string>
+    <string name="sound_already_saved">This sound is already in Audio.</string>
+    <string name="sound_failed">Couldn\'t save the sound.</string>
     <string name="fetching_playlist">Reading the playlist…</string>
     <string name="playlist_count">Playlist, %1$d videos</string>
     <string name="playlist_hint">Pick the videos to download, or download them all.</string>

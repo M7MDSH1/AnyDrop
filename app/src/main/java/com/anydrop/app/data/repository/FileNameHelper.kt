@@ -20,6 +20,16 @@ object FileNameHelper {
     fun isGalleryCopyOf(displayName: String, fileName: String): Boolean =
         displayName == fileName || (displayName != withoutCopyNumber(displayName) && withoutCopyNumber(displayName) == fileName)
 
+    /**
+     * The song title for a video's sound ("Save sound"): the video's file name without its
+     * extension, the "[quality]" AnyDrop adds, a second copy's "_N" and the gallery's " (1)".
+     */
+    fun songTitle(videoName: String): String {
+        val name = withoutCopyNumber(videoName)
+            .replace(Regex("""\.(mp4|mkv|webm|mov|m4v|3gp|avi)$""", RegexOption.IGNORE_CASE), "")
+        return name.replace(Regex("""\s*\[[^\[\]]*](_\d+)?$"""), "").trim().ifEmpty { name }
+    }
+
     /** True when a file's name (without extension) is exactly `base` or `base_N`. */
     fun matchesCopyBase(nameWithoutExtension: String, base: String): Boolean {
         if (nameWithoutExtension == base) return true

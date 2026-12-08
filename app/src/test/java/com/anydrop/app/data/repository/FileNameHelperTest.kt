@@ -81,4 +81,17 @@ class FileNameHelperTest {
         assertFalse(FileNameHelper.isGalleryCopyOf("Song [48kbps] extra (1).m4a", "Song [48kbps].m4a"))
         assertFalse(FileNameHelper.isGalleryCopyOf("Song [48kbps].m4a", "Song [48kbps] (1).m4a"))
     }
+
+    @Test
+    fun songTitle_dropsTheVideoNamesExtras() {
+        assertEquals("Agent 327", FileNameHelper.songTitle("Agent 327 [480p].mp4"))
+        assertEquals("Agent 327", FileNameHelper.songTitle("Agent 327 [480p]_2.mp4"))
+        assertEquals("Agent 327", FileNameHelper.songTitle("Agent 327 [480p] (1).mp4"))
+        assertEquals("Demo", FileNameHelper.songTitle("Demo [540p].WEBM"))
+        // A dot in the title is not an extension; a name with no tag keeps its brackets inside.
+        assertEquals("Mr. Brightside", FileNameHelper.songTitle("Mr. Brightside [720p]"))
+        assertEquals("Live [Berlin] encore", FileNameHelper.songTitle("Live [Berlin] encore.mp4"))
+        assertEquals("[1080p]", FileNameHelper.songTitle("[1080p].mp4"))
+        assertEquals("clip", FileNameHelper.songTitle("clip.mov"))
+    }
 }
