@@ -147,8 +147,10 @@ class MainActivity : ComponentActivity() {
         extractUrlFromIntent(intent)?.let { pendingSharedUrl = it }
         // Not again when the screen is rebuilt or reopened from Recents: its tab is already there. Nor
         // when an app update starts the screen afresh from the link that opened this task.
+        // shortcut: the same link sent again with CLEAR_TASK into this same task is skipped too (it looks
+        // just like that restart); tell them apart if a shortcut or sender that does this is ever added.
         if (savedInstanceState == null) browserLinkRequested = browserLinkOf(intent)
-            ?.takeUnless { it.isNotEmpty() && deckSessionRepository.linkOpenedInTask(taskId, it) }
+            ?.takeUnless { it.isNotEmpty() && deckSessionRepository.isTaskLink(taskId, it) }
         publishBrowserShareShortcut()
         showUpdateRequested = intent?.getBooleanExtra(Constants.EXTRA_SHOW_UPDATE, false) == true
         if (intent?.getBooleanExtra(Constants.EXTRA_OPEN_NOW_PLAYING, false) == true) {
@@ -213,7 +215,9 @@ class MainActivity : ComponentActivity() {
                     startDestination = startTab,
                     browserLink = browserLinkRequested,
                     onBrowserLinkOpened = {
-                        browserLinkRequested?.takeIf { it.isNotEmpty() }?.let { deckSessionRepository.saveLinkOpened(taskId, it) }
+                        // Only the link the screen was started with (onNewIntent doesn't replace `intent`).
+                        browserLinkRequested?.takeIf { it.isNotEmpty() && it == browserLinkOf(intent) }
+                            ?.let { deckSessionRepository.saveTaskLink(taskId, it) }
                         browserLinkRequested = null
                     },
                     deckSessionRepository = deckSessionRepository,
