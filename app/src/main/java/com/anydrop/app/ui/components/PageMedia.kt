@@ -252,12 +252,15 @@ fun PageMediaPicker(
     playlist: Boolean = false,
     onDownloadAudio: (List<FormatInfo>) -> Unit = {},
     /** Links pasted together (shown like a playlist, under their own heading). */
-    linkList: Boolean = false
+    linkList: Boolean = false,
+    /** YouTube's results for typed words: none starts selected, one is usually what's wanted. */
+    search: Boolean = false
 ) {
     val keys = items.map { it.key }
     // A playlist is downloaded as a whole by default. On a page, its own video starts
     // selected; without one, the best video found playing on it.
     var selected by remember(keys) {
+        if (search) return@remember mutableStateOf(emptySet<String>())
         if (playlist) return@remember mutableStateOf(keys.toSet())
         val start = items.firstOrNull { it.isMain } ?: items.firstOrNull { !it.isLink && !it.isImage }
         mutableStateOf(setOfNotNull(start?.key))
@@ -278,6 +281,7 @@ fun PageMediaPicker(
             Column(Modifier.weight(1f)) {
                 Text(
                     when {
+                        search -> stringResource(R.string.search_count, items.size)
                         linkList -> stringResource(R.string.links_count, items.size)
                         playlist -> stringResource(R.string.playlist_count, items.size)
                         else -> stringResource(R.string.page_items_count, items.size)
@@ -290,6 +294,7 @@ fun PageMediaPicker(
                 Text(
                     stringResource(
                         when {
+                            search -> R.string.search_hint
                             linkList -> R.string.links_hint
                             playlist -> R.string.playlist_hint
                             else -> R.string.page_items_hint

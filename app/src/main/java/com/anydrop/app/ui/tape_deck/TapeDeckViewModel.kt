@@ -378,10 +378,18 @@ class TapeDeckViewModel @Inject constructor(
         deckSessionRepository.saveSession(newUrl, emptyList(), "")
         if (newUrl.isNotBlank()) {
             searchJob = viewModelScope.launch {
-                delay(500)
+                // Words are still being typed: YouTube is asked after a longer pause (or on Go).
+                delay(if (Playlists.searchFor(newUrl) != null) 1500 else 500)
                 fetchFormats()
             }
         }
+    }
+
+    /** Go on the keyboard: typed words are looked up now instead of after the pause. */
+    fun searchNow() {
+        if (Playlists.searchFor(_url.value) == null || _isLoadingFormats.value || _availableFormats.value.isNotEmpty()) return
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch { fetchFormats() }
     }
 
     /** Switch between fetching the link's video and the whole page; fetches the current link again. */
@@ -697,7 +705,9 @@ class TapeDeckViewModel @Inject constructor(
         val wholePage = _fetchWholePage.value
         val generation = ++fetchGeneration
         val linkList = LinkList.isList(urlValue)
-        val playlistWanted = !linkList && !Magnet.isTorrentLink(urlValue) &&
+        // Words instead of a link: YouTube's results, listed like a playlist (whatever the mode).
+        val search = Playlists.searchFor(urlValue)
+        val playlistWanted = search != null || !linkList && !Magnet.isTorrentLink(urlValue) &&
             (forcePlaylist || Playlists.isListOnly(urlValue) || (wholePage && Playlists.hasList(urlValue)))
         _fetchingPlaylist.value = playlistWanted
         _isLoadingFormats.value = true
@@ -729,6 +739,7 @@ class TapeDeckViewModel @Inject constructor(
                 }
                 // A playlist: its videos to pick from. A video inside one opens as that video
                 // (the deck then offers the whole list), unless the whole page was asked for.
+                search != null -> downloadRepository.getPlaylist(search, cookieFile) ?: FetchResult(emptyList())
                 playlistWanted ->
                     downloadRepository.getPlaylist(urlValue, cookieFile)
                         ?: if (wholePage) downloadRepository.getPageMedia(urlValue, cookieFile)
@@ -745,7 +756,7 @@ class TapeDeckViewModel @Inject constructor(
                 .takeIf { wanted -> _captions.value.any { it.language == wanted } }.orEmpty()
             fetchedUploader = if (result.uploader.isHandleOrBlank()) previewAuthor.ifBlank { result.uploader } else result.uploader
             fetchedWebpageUrl = result.webpageUrl
-            rawFormats = if (wholePage && !linkList) result.formats.withoutRepeatsOfMain() else result.formats
+            rawFormats = if (wholePage && !linkList && search == null) result.formats.withoutRepeatsOfMain() else result.formats
             if (linkList) fillLinkSummaries(urlValue)
             _availableFormats.value = shown(rawFormats)
             // Pre-pick the best entry so RECORD works with one tap (images are picked by the user;
@@ -759,7 +770,8 @@ class TapeDeckViewModel @Inject constructor(
                 !Magnet.isTorrentLink(urlValue)
             if (rawFormats.isEmpty()) {
                 _downloadState.value = DownloadState.Error(
-                    getApplication<Application>().getString(R.string.error_no_media_found)
+                    if (search != null) getApplication<Application>().getString(R.string.search_no_results, urlValue)
+                    else getApplication<Application>().getString(R.string.error_no_media_found)
                 )
             } else {
                 probeInBackground(urlValue, result.webpageUrl.ifBlank { urlValue })

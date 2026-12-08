@@ -28,6 +28,9 @@ import com.anydrop.app.ui.theme.TextMuted
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.runtime.remember
+import com.anydrop.app.engine.Playlists
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -67,11 +70,14 @@ fun LinkField(
     onGo: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val searching = remember(url) { Playlists.searchFor(url) != null }
     OutlinedTextField(
         value = url,
         onValueChange = { onUrlChange(it.replace("\n", "")) },
         placeholder = { Text(stringResource(R.string.paste_url_hint), fontFamily = AppFont, fontSize = 15.sp) },
-        leadingIcon = { Icon(Icons.Filled.Link, null, tint = if (url.isBlank()) TextFaint else AccentText) },
+        leadingIcon = {
+            Icon(if (searching) Icons.Filled.Search else Icons.Filled.Link, null, tint = if (url.isBlank()) TextFaint else AccentText)
+        },
         trailingIcon = {
             if (url.isBlank()) {
                 IconButton(onClick = onPaste) {
@@ -85,11 +91,13 @@ fun LinkField(
         },
         modifier = modifier.fillMaxWidth(),
         shape = CircleShape,
-        // URLs are always left-to-right, even in the Arabic UI (otherwise the trailing "/" jumps to the front).
+        // A link reads left-to-right even in the Arabic UI (otherwise the trailing "/" jumps to the
+        // front); Arabic words typed to search read right-to-left.
         textStyle = androidx.compose.ui.text.TextStyle(
             fontFamily = AppFont,
             fontSize = 15.sp,
-            textDirection = androidx.compose.ui.text.style.TextDirection.Ltr
+            textDirection = if (searching) androidx.compose.ui.text.style.TextDirection.Content
+            else androidx.compose.ui.text.style.TextDirection.Ltr
         ),
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = Amber,

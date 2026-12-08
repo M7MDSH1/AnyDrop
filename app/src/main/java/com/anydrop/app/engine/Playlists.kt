@@ -16,6 +16,24 @@ object Playlists {
     fun isListOnly(url: String): Boolean =
         hasList(url) && !VIDEO.containsMatchIn(url) && !url.contains("youtu.be/", ignoreCase = true)
 
+    /** How many YouTube results a search lists. */
+    const val SEARCH_RESULTS = 20
+
+    // A web address typed without https:// ("youtube.com/watch?v=…", "example.org").
+    private val BARE_ADDRESS = Regex("""^[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)+(/\S*)?$""")
+
+    /**
+     * Words typed instead of a link ("big buck bunny"): what yt-dlp lists as YouTube's results
+     * for them, read like a playlist. Null for a link, a torrent or a bare web address.
+     */
+    fun searchFor(text: String): String? {
+        val words = text.trim()
+        if (words.isEmpty() || words.contains("://") || words.startsWith("magnet:", ignoreCase = true) ||
+            BARE_ADDRESS.matches(words)
+        ) return null
+        return "ytsearch$SEARCH_RESULTS:$words"
+    }
+
     /** One video of a playlist, as listed (its qualities are looked up later). */
     data class Entry(val url: String, val title: String, val durationSec: Int, val thumbnail: String?)
 

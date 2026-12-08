@@ -76,7 +76,7 @@
     <string name="player_more">المزيد</string>
     <string name="video_as_audio_toast">يُشغَّل الصوت فقط — يمكنك إطفاء الشاشة</string>
     <string name="video_as_audio_hint">صوت فقط · يستمر مع إطفاء الشاشة</string>
-    <string name="paste_url_hint">الصق الرابط هنا…</string>
+    <string name="paste_url_hint">الصق رابطًا، أو ابحث في يوتيوب…</string>
     <string name="paste_btn">لصق</string>
     <string name="recording_indicator">● تسجيل</string>
     <string name="downloading_status">جارٍ التنزيل</string>
@@ -84,8 +84,8 @@
     <string name="btn_stop">■ إيقاف</string>
     <string name="btn_record">تنزيل</string>
     <string name="btn_download_size">تنزيل %1$s</string>
-    <string name="deck_empty_title">الصق رابطًا</string>
-    <string name="deck_empty_hint">أو شارك رابطًا مع AnyDrop من أي تطبيق</string>
+    <string name="deck_empty_title">الصق رابطًا، أو اكتب اسمًا</string>
+    <string name="deck_empty_hint">الاسم يبحث في يوتيوب. أو شارك رابطًا مع AnyDrop من أي تطبيق</string>
     <string name="download_complete">اكتمل التنزيل</string>
 
     <!-- Library -->
@@ -435,6 +435,10 @@
     <string name="fetching_playlist">جارٍ قراءة قائمة التشغيل…</string>
     <string name="playlist_count">قائمة التشغيل · %1$d</string>
     <string name="playlist_hint">اختر الفيديوهات التي تريد تنزيلها، أو نزّلها كلها.</string>
+    <string name="searching_youtube">جارٍ البحث في يوتيوب…</string>
+    <string name="search_count">نتائج يوتيوب · %1$d</string>
+    <string name="search_hint">اختر ما تريد تنزيله، كفيديو أو كصوت فقط.</string>
+    <string name="search_no_results">لا توجد نتائج على يوتيوب لـ «%1$s».</string>
     <string name="links_count">%1$d روابط</string>
     <string name="links_hint">يُنزَّل كل رابط كفيديو مستقل — أو كصوت فقط.</string>
     <string name="playlist_as_video">فيديو</string>

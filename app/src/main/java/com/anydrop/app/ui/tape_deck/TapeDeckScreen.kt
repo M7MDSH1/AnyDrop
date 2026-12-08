@@ -109,6 +109,7 @@ import com.anydrop.app.engine.distinctPageVideos
 import com.anydrop.app.engine.torrentFileList
 import com.anydrop.app.ui.components.TorrentPicker
 import com.anydrop.app.engine.LinkList
+import com.anydrop.app.engine.Playlists
 import com.anydrop.app.engine.isLinkList
 import com.anydrop.app.engine.isPlaylist
 import com.anydrop.app.engine.isWholePage
@@ -299,6 +300,8 @@ fun TapeDeckScreen(
             Spacer(modifier = Modifier.height(10.dp))
         }
 
+        // Words typed instead of a link: YouTube's results for them.
+        val isSearch = remember(url) { Playlists.searchFor(url) != null }
         LinkField(
             url = url,
             onUrlChange = viewModel::onUrlChange,
@@ -308,14 +311,17 @@ fun TapeDeckScreen(
                     viewModel.onUrlChange(it)
                 }
             },
-            onGo = { if (canDownload) ensureNotificationPermission { viewModel.startDownload() } }
+            onGo = {
+                if (isSearch) viewModel.searchNow()
+                else if (canDownload) ensureNotificationPermission { viewModel.startDownload() }
+            }
         )
 
         // A torrent has no page to read, and pasted links are a list already: the video/page
         // switch only shows for one web link.
         val isTorrent = remember(url) { Magnet.isTorrentLink(url) }
         val isLinkList = remember(url) { LinkList.isList(url) }
-        if (!isTorrent && !isLinkList) {
+        if (!isTorrent && !isLinkList && !isSearch) {
             Spacer(modifier = Modifier.height(8.dp))
             FetchModeToggle(wholePage = fetchWholePage, onChange = viewModel::setFetchWholePage)
         }
@@ -343,6 +349,7 @@ fun TapeDeckScreen(
                     stringResource(
                         when {
                             isTorrent -> R.string.fetching_torrent
+                            isSearch -> R.string.searching_youtube
                             fetchingPlaylist -> R.string.fetching_playlist
                             fetchWholePage -> R.string.fetching_whole_page
                             else -> R.string.fetching_qualities
@@ -398,7 +405,8 @@ fun TapeDeckScreen(
                 onDownload = { chosen -> ensureNotificationPermission { viewModel.downloadPageItems(chosen) } },
                 playlist = availableFormats.isPlaylist || availableFormats.isLinkList,
                 onDownloadAudio = { chosen -> ensureNotificationPermission { viewModel.downloadPageItems(chosen, audioOnly = true) } },
-                linkList = availableFormats.isLinkList
+                linkList = availableFormats.isLinkList,
+                search = isSearch
             )
             Spacer(modifier = Modifier.height(12.dp))
         } else if (postItems.isNotEmpty()) {

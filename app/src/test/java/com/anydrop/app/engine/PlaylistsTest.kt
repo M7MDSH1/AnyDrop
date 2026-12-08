@@ -18,6 +18,22 @@ class PlaylistsTest {
         assertFalse(Playlists.hasList("https://www.youtube.com/watch?v=aqz-KE-bpKQ"))
     }
 
+    @Test
+    fun typedWords_searchYouTube_butLinksDont() {
+        assertEquals("ytsearch20:big buck bunny", Playlists.searchFor("  big buck bunny "))
+        assertEquals("ytsearch20:عمرو دياب", Playlists.searchFor("عمرو دياب"))
+        assertEquals("ytsearch20:Mr. Brightside", Playlists.searchFor("Mr. Brightside"))
+        assertEquals("ytsearch20:despacito", Playlists.searchFor("despacito"))
+        // Links, torrents, files from other apps and addresses typed without https:// stay links.
+        assertNull(Playlists.searchFor("https://www.youtube.com/watch?v=aqz-KE-bpKQ"))
+        assertNull(Playlists.searchFor("look at this https://youtu.be/aqz-KE-bpKQ"))
+        assertNull(Playlists.searchFor("magnet:?xt=urn:btih:b63eaa9720ee797667ef58ea35ef7d81ab5d1c16"))
+        assertNull(Playlists.searchFor("content://media/external/video/media/12"))
+        assertNull(Playlists.searchFor("youtube.com/watch?v=aqz-KE-bpKQ"))
+        assertNull(Playlists.searchFor("www.example.org"))
+        assertNull(Playlists.searchFor("   "))
+    }
+
     // What `yt-dlp --flat-playlist -J` gives for a YouTube mix (trimmed).
     private val mixJson = """
         {"_type": "playlist", "id": "RD_9hOZHbfbHg", "title": "Mix - Song", "uploader": null,

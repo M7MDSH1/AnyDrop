@@ -76,7 +76,7 @@
     <string name="player_more">More</string>
     <string name="video_as_audio_toast">Playing the sound only — you can turn the screen off</string>
     <string name="video_as_audio_hint">Sound only · keeps playing with the screen off</string>
-    <string name="paste_url_hint">Paste URL here…</string>
+    <string name="paste_url_hint">Paste a link, or search YouTube…</string>
     <string name="paste_btn">Paste</string>
     <string name="recording_indicator">● Rec</string>
     <string name="downloading_status">downloading</string>
@@ -84,8 +84,8 @@
     <string name="btn_stop">■ Stop</string>
     <string name="btn_record">Download</string>
     <string name="btn_download_size">Download %1$s</string>
-    <string name="deck_empty_title">Paste a link</string>
-    <string name="deck_empty_hint">Or share one to AnyDrop from any app</string>
+    <string name="deck_empty_title">Paste a link, or type a name</string>
+    <string name="deck_empty_hint">A name searches YouTube. Or share a link to AnyDrop from any app</string>
     <string name="download_complete">Download complete</string>
 
     <!-- Library -->
@@ -431,6 +431,10 @@
     <string name="fetching_playlist">Reading the playlist…</string>
     <string name="playlist_count">Playlist, %1$d videos</string>
     <string name="playlist_hint">Pick the videos to download, or download them all.</string>
+    <string name="searching_youtube">Searching YouTube…</string>
+    <string name="search_count">YouTube results, %1$d videos</string>
+    <string name="search_hint">Pick the ones to download, as video or as sound only.</string>
+    <string name="search_no_results">No YouTube results for \"%1$s\".</string>
     <string name="links_count">%1$d links</string>
     <string name="links_hint">Each link downloads as its own video — or as its sound only.</string>
     <string name="playlist_as_video">Video</string>
