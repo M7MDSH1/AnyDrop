@@ -61,6 +61,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextDirection
@@ -167,6 +168,12 @@ fun EditVideoScreen(onBack: () -> Unit, viewModel: EditVideoViewModel = hiltView
     }
     LaunchedEffect(saving) {
         if (saving) player.stop() else if (item != null && player.playbackState == Player.STATE_IDLE) player.prepare()
+    }
+    // A long save gets no touches: the phone mustn't sleep in the middle of it.
+    val view = LocalView.current
+    DisposableEffect(saving) {
+        view.keepScreenOn = saving
+        onDispose { view.keepScreenOn = false }
     }
     LaunchedEffect(playing, startMs, endMs) {
         while (playing && !compress) {
