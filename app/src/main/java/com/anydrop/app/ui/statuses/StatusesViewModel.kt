@@ -62,7 +62,8 @@ class StatusesViewModel @Inject constructor(private val repository: StatusReposi
         if (status.saved || !saving.add(status.name)) return
         viewModelScope.launch {
             val saved = repository.save(status)
-            saving.remove(status.name)
+            // A saved one stays guarded: the grid shows its check only once the list is read again.
+            if (!saved) saving.remove(status.name)
             _messages.send(if (saved) R.string.status_saved else R.string.status_save_failed)
             reload()
         }
