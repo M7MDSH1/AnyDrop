@@ -67,6 +67,21 @@ class DeckSessionRepository @Inject constructor(
         prefs.edit().putString(KEY_LAST_PLAYED, mediaId).apply()
     }
 
+    /** Whether [link] already opened a tab in the app's task [taskId] (see [saveLinkOpened]). */
+    fun linkOpenedInTask(taskId: Int, link: String): Boolean = openedLinkKey(taskId, link) in openedLinks()
+
+    /**
+     * Remembers that [link] opened a tab in task [taskId]: after an app update the system starts the
+     * screen afresh, with no saved state, from the link that opened its task. Hashes only, no addresses.
+     */
+    fun saveLinkOpened(taskId: Int, link: String) {
+        val links = withOpenedLink(openedLinks(), openedLinkKey(taskId, link))
+        prefs.edit().putString(KEY_OPENED_LINKS, links.joinToString(" ")).apply()
+    }
+
+    private fun openedLinks(): List<String> =
+        prefs.getString(KEY_OPENED_LINKS, "").orEmpty().split(' ').filter { it.isNotEmpty() }
+
     companion object {
         private const val KEY_URL = "last_url"
         private const val KEY_FORMATS = "last_formats"
@@ -75,6 +90,14 @@ class DeckSessionRepository @Inject constructor(
         private const val KEY_UPLOADER = "last_uploader"
         private const val KEY_LAST_TAB = "last_tab"
         private const val KEY_LAST_PLAYED = "last_played_media"
+        private const val KEY_OPENED_LINKS = "opened_links"
+        private const val MAX_OPENED_LINKS = 20
+
+        internal fun openedLinkKey(taskId: Int, link: String) = "$taskId:${link.hashCode()}"
+
+        /** [saved] with [key] moved to the end; past [MAX_OPENED_LINKS] the oldest go. */
+        internal fun withOpenedLink(saved: List<String>, key: String): List<String> =
+            (saved - key + key).takeLast(MAX_OPENED_LINKS)
 
         private fun formatsToJson(formats: List<FormatInfo>): String =
             JSONArray().apply { formats.forEach { put(FormatJson.toJson(it)) } }.toString()

@@ -145,8 +145,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         extractUrlFromIntent(intent)?.let { pendingSharedUrl = it }
-        // Not again when the screen is rebuilt or reopened from Recents: its tab is already there.
+        // Not again when the screen is rebuilt or reopened from Recents: its tab is already there. Nor
+        // when an app update starts the screen afresh from the link that opened this task.
         if (savedInstanceState == null) browserLinkRequested = browserLinkOf(intent)
+            ?.takeUnless { it.isNotEmpty() && deckSessionRepository.linkOpenedInTask(taskId, it) }
         publishBrowserShareShortcut()
         showUpdateRequested = intent?.getBooleanExtra(Constants.EXTRA_SHOW_UPDATE, false) == true
         if (intent?.getBooleanExtra(Constants.EXTRA_OPEN_NOW_PLAYING, false) == true) {
@@ -210,7 +212,10 @@ class MainActivity : ComponentActivity() {
                     onNavControllerReady = { navController = it },
                     startDestination = startTab,
                     browserLink = browserLinkRequested,
-                    onBrowserLinkOpened = { browserLinkRequested = null },
+                    onBrowserLinkOpened = {
+                        browserLinkRequested?.takeIf { it.isNotEmpty() }?.let { deckSessionRepository.saveLinkOpened(taskId, it) }
+                        browserLinkRequested = null
+                    },
                     deckSessionRepository = deckSessionRepository,
                     downloadQueue = downloadQueue,
                     collectionsRepository = collectionsRepository
