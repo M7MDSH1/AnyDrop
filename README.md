@@ -4,7 +4,7 @@
 platforms like YouTube, TikTok, Instagram, Facebook, X, Reddit, and more. It's
 built on [yt-dlp](https://github.com/yt-dlp/yt-dlp) with a calm, modern UI.
 
-> Created and maintained by **M7MDSH**. © 2026. Licensed under **GPL-3.0**. **v2.4.1**
+> Created and maintained by **M7MDSH**. © 2026. Licensed under **GPL-3.0**. **v2.5.0**
 
 ## What it looks like
 
@@ -47,6 +47,8 @@ built on [yt-dlp](https://github.com/yt-dlp/yt-dlp) with a calm, modern UI.
 - **Playlists** — a YouTube playlist or mix lists all its videos (up to 200) with
   covers and lengths; pick some or download them all, as **video or audio only**
   (.m4a). Opening one video of a playlist offers the whole list in one tap.
+- **Search YouTube** — type words instead of a link on the Deck and AnyDrop lists YouTube's
+  top 20 results, picked like a playlist: some or all, as video or sound only.
 - **Torrents** — open a magnet link or a .torrent file, pick the files you want and
   download them; AnyDrop shares pieces only while downloading and stops when it's done.
   Download only what you have the right to download.
@@ -97,6 +99,16 @@ built on [yt-dlp](https://github.com/yt-dlp/yt-dlp) with a calm, modern UI.
   **Rename** / Delete / Info). Files other apps made ask for Android's permission first.
   **AnyDrop only** shows just what you downloaded with AnyDrop; each card shows the quality
   and size.
+- **Edit video and Compress** — from a video's ⋮ menu in the Library: **Edit video** cuts it,
+  turns it, crops it (square, 9:16, 16:9 or 4:5, from the middle) or turns its sound off, with
+  a preview; **Compress** makes a copy under a size you pick (10, 16, 25, 50 or 100 MB; only
+  sizes smaller than the video are offered). Both save a new copy and keep the original.
+- **Save sound** — a video's ⋮ menu in the Library turns its sound into a song in Audio,
+  with no new download.
+- **WhatsApp statuses** — statuses you've watched in WhatsApp (or WhatsApp Business) show up
+  under **Statuses** on the Deck and save to your Library with one tap. Pick WhatsApp's folder
+  once; AnyDrop only reads it. Statuses belong to the people who posted them, so save and share
+  them with their permission.
 - **Favorites & collections** — tap ♡ on any photo or video (in the library or the
   player) to keep it in **Favorites**, and make your own collections (e.g. "Family"):
   select items, tap the folder button, and the collection shows only what you added.
@@ -105,9 +117,12 @@ built on [yt-dlp](https://github.com/yt-dlp/yt-dlp) with a calm, modern UI.
   Removed a favorite by mistake? **Undo** stays on screen for 5 seconds.
 - **Audio tab** — plays device audio in the background with a media notification, one
   song after another (also with the screen off), with shuffle, repeat, an **Up next**
-  list and a **sleep timer** (15–60 minutes or the end of the song). Tapping the music
-  notification brings you back to the player. Rename or delete
-  songs from their menu.
+  list and a **sleep timer** (15–60 minutes or the end of the song). **Search** songs,
+  artists and albums, sort by date, name, artist or length, browse by **Artists** and
+  **Albums**, and make your own **playlists**. The playing song shows a Pause button, a
+  now-playing bar opens its player, and the player shows the song's cover. Next and previous
+  follow the list you picked the song from. Tapping the music notification brings you back to
+  the player. Rename or delete songs from their menu.
 - **Built-in player** — videos play full screen; tap the video to show or hide the controls; a smooth seek bar
   with live frame preview while you drag, stacking double-tap seek, gestures (volume,
   brightness), playback speed, PiP shaped like the video, aspect-ratio toggle, resume
