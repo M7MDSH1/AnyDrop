@@ -128,6 +128,8 @@
     <!-- Audio -->
     <string name="audio_title">الصوتيات</string>
     <string name="tracks_count">%1$d مقطع</string>
+    <string name="audio_now_playing">قيد التشغيل الآن</string>
+    <string name="audio_paused">متوقف مؤقتًا</string>
     <string name="audio_empty">لا توجد مقاطع صوتية بعد.\nفعّل \"صوت فقط\" في الديك لاستخراج الصوت!</string>
 
     <!-- Media item actions -->

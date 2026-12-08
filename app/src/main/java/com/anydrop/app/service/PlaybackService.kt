@@ -25,6 +25,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
@@ -67,6 +70,20 @@ class PlaybackService : MediaSessionService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         mediaSession = MediaSession.Builder(this, player).setSessionActivity(openPlayer).build()
+        // What the Audio tab marks as playing. playWhenReady, not isPlaying: that one blinks off
+        // while the next song loads.
+        player.addListener(object : Player.Listener {
+            override fun onEvents(player: Player, events: Player.Events) {
+                _nowPlaying.value = player.currentMediaItem?.let { item ->
+                    NowPlaying(
+                        mediaId = item.mediaId,
+                        title = item.mediaMetadata.title?.toString().orEmpty(),
+                        playing = player.playWhenReady &&
+                            (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_BUFFERING)
+                    )
+                }
+            }
+        })
         runSleepTimer(player)
     }
 
@@ -111,6 +128,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        _nowPlaying.value = null
         scope.cancel()
         SleepTimer.cancel()
         mediaSession?.run {
@@ -125,6 +143,32 @@ class PlaybackService : MediaSessionService() {
         private const val FADE_MS = 10_000L
         // Own request code: the update (0) and downloads (1) notifications open MainActivity too.
         private const val REQUEST_OPEN_PLAYER = 2
+
+        private val _nowPlaying = MutableStateFlow<NowPlaying?>(null)
+        /** The song the service holds (playing or paused); null when it holds none. */
+        val nowPlaying: StateFlow<NowPlaying?> = _nowPlaying.asStateFlow()
+
+        /** Pauses the song that plays, or plays the one that's paused (from where it stopped). */
+        fun togglePlay(context: Context) = withController(context) { c ->
+            if (c.playWhenReady && c.playbackState != Player.STATE_ENDED) {
+                c.pause()
+            } else {
+                if (c.playbackState == Player.STATE_ENDED) c.seekToDefaultPosition(c.currentMediaItemIndex)
+                if (c.playbackState == Player.STATE_IDLE) c.prepare()
+                c.play()
+            }
+        }
+
+        /** Runs [block] on a short-lived connection to the service. */
+        private fun withController(context: Context, block: (MediaController) -> Unit) {
+            val app = context.applicationContext
+            val future = MediaController.Builder(app, SessionToken(app, ComponentName(app, PlaybackService::class.java))).buildAsync()
+            future.addListener({
+                val controller = runCatching { future.get() }.getOrNull() ?: return@addListener
+                block(controller)
+                controller.release()
+            }, ContextCompat.getMainExecutor(app))
+        }
 
         /** The id of what's playing (or paused), null when nothing is loaded. */
         suspend fun currentMediaId(context: Context): String? = suspendCancellableCoroutine { cont ->
@@ -143,18 +187,14 @@ class PlaybackService : MediaSessionService() {
          * A song was deleted: it leaves the queue, and playback stops when nothing is left.
          * The player would otherwise go on with what it had already loaded of the file.
          */
-        fun forget(context: Context, mediaId: String) {
-            val app = context.applicationContext
-            val token = SessionToken(app, ComponentName(app, PlaybackService::class.java))
-            val future = MediaController.Builder(app, token).buildAsync()
-            future.addListener({
-                val controller = runCatching { future.get() }.getOrNull() ?: return@addListener
-                for (i in controller.mediaItemCount - 1 downTo 0) {
-                    if (controller.getMediaItemAt(i).mediaId == mediaId) controller.removeMediaItem(i)
-                }
-                if (controller.mediaItemCount == 0) controller.stop()
-                controller.release()
-            }, ContextCompat.getMainExecutor(app))
+        fun forget(context: Context, mediaId: String) = withController(context) { controller ->
+            for (i in controller.mediaItemCount - 1 downTo 0) {
+                if (controller.getMediaItemAt(i).mediaId == mediaId) controller.removeMediaItem(i)
+            }
+            if (controller.mediaItemCount == 0) controller.stop()
         }
     }
 }
+
+/** What [PlaybackService] holds: its media id, title, and whether it plays (or is about to). */
+data class NowPlaying(val mediaId: String, val title: String, val playing: Boolean)

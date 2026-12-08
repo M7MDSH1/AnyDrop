@@ -5,9 +5,16 @@ import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import com.anydrop.app.ui.theme.TextFaint
 import com.anydrop.app.ui.theme.TextMuted
 
+import com.anydrop.app.ui.theme.AccentSoft
 import com.anydrop.app.ui.theme.AccentText
 import com.anydrop.app.ui.theme.AppFont
 import android.Manifest
+import android.content.Intent
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Pause
+import com.anydrop.app.MainActivity
+import com.anydrop.app.service.PlaybackService
+import com.anydrop.app.util.Constants
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.MediaStore
@@ -86,6 +93,7 @@ fun AudioScreen(
     scrollToTopFlow: Flow<String>? = null
 ) {
     val audioItems by viewModel.audioItems.collectAsState()
+    val nowPlaying by PlaybackService.nowPlaying.collectAsState()
     val listState = rememberLazyListState()
 
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -205,7 +213,7 @@ fun AudioScreen(
 
         if (audioItems.isEmpty()) {
             Box(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxWidth().weight(1f),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -218,6 +226,7 @@ fun AudioScreen(
             }
         } else {
             LazyColumn(
+                modifier = Modifier.fillMaxWidth().weight(1f),
                 contentPadding = PaddingValues(4.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 state = listState
@@ -225,16 +234,71 @@ fun AudioScreen(
                 items(audioItems, key = { it.id }) { item ->
                     AudioRow(
                         item = item,
+                        playing = nowPlaying?.takeIf { it.mediaId == item.id }?.playing,
                         selected = selectedIds.contains(item.id),
                         selectionMode = selectionMode,
                         onClick = { if (selectionMode) toggleSelect(item) else onPlayMedia(item) },
                         onLongClick = { toggleSelect(item) },
+                        onTogglePlay = { PlaybackService.togglePlay(context) },
                         onDeleteMenu = { selectedIds = setOf(item.id); showDeleteConfirm = true },
                         onRename = { renameTarget = item },
                         onInfo = { infoItem = item }
                     )
                 }
             }
+        }
+
+        nowPlaying?.let { now ->
+            Spacer(modifier = Modifier.height(8.dp))
+            NowPlayingBar(
+                title = audioItems.firstOrNull { it.id == now.mediaId }?.title ?: now.title,
+                playing = now.playing,
+                onToggle = { PlaybackService.togglePlay(context) },
+                // The way the music notification opens it: a video playing as sound comes back as sound.
+                onOpen = {
+                    context.startActivity(
+                        Intent(context, MainActivity::class.java).putExtra(Constants.EXTRA_OPEN_NOW_PLAYING, true)
+                    )
+                }
+            )
+        }
+    }
+}
+
+/** The song the player holds, under the list: a tap opens the player, the button pauses or plays. */
+@Composable
+private fun NowPlayingBar(title: String, playing: Boolean, onToggle: () -> Unit, onOpen: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(AccentSoft)
+            .border(1.dp, Amber, RoundedCornerShape(20.dp))
+            .clickable(onClick = onOpen)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Icon(
+            if (playing) Icons.Default.GraphicEq else Icons.Default.MusicNote,
+            contentDescription = null,
+            tint = AccentText,
+            modifier = Modifier.size(22.dp)
+        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                stringResource(if (playing) R.string.audio_now_playing else R.string.audio_paused),
+                color = AccentText,
+                fontSize = 11.sp
+            )
+            Text(title, color = White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        IconButton(onClick = onToggle, modifier = Modifier.size(40.dp)) {
+            Icon(
+                if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
+                contentDescription = stringResource(if (playing) R.string.pip_pause else R.string.play_desc),
+                tint = AccentText
+            )
         }
     }
 }
@@ -243,19 +307,26 @@ fun AudioScreen(
 @Composable
 private fun AudioRow(
     item: MediaItem,
+    /** Null: not the player's song. True: it plays. False: it's the paused one. */
+    playing: Boolean?,
     selected: Boolean,
     selectionMode: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    onTogglePlay: () -> Unit,
     onDeleteMenu: () -> Unit,
     onRename: () -> Unit,
     onInfo: () -> Unit
 ) {
     var menuOpen by remember { mutableStateOf(false) }
+    val current = playing != null
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (selected) Modifier.border(1.5.dp, Amber, RoundedCornerShape(20.dp)) else Modifier)
+            .then(
+                if (selected || current) Modifier.border(if (selected) 1.5.dp else 1.dp, Amber, RoundedCornerShape(20.dp))
+                else Modifier
+            )
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = Black)
@@ -275,7 +346,7 @@ private fun AudioRow(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    Icons.Default.MusicNote,
+                    if (playing == true) Icons.Default.GraphicEq else Icons.Default.MusicNote,
                     contentDescription = null,
                     tint = AccentText,
                     modifier = Modifier.size(22.dp)
@@ -284,7 +355,7 @@ private fun AudioRow(
 
             Text(
                 text = item.title,
-                color = White,
+                color = if (current) AccentText else White,
                 fontSize = 15.sp,
                 fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
                 maxLines = 1,
@@ -300,8 +371,13 @@ private fun AudioRow(
                     modifier = Modifier.size(32.dp).padding(4.dp)
                 )
             } else {
-                IconButton(onClick = onClick, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = stringResource(R.string.play_desc), tint = AccentText)
+                // The player's song pauses and plays on here; any other one opens the player.
+                IconButton(onClick = if (current) onTogglePlay else onClick, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        if (playing == true) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        contentDescription = stringResource(if (playing == true) R.string.pip_pause else R.string.play_desc),
+                        tint = AccentText
+                    )
                 }
                 Box {
                     IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(32.dp)) {

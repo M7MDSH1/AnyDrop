@@ -128,6 +128,8 @@
     <!-- Audio -->
     <string name="audio_title">Audio</string>
     <string name="tracks_count">%1$d songs</string>
+    <string name="audio_now_playing">Now playing</string>
+    <string name="audio_paused">Paused</string>
     <string name="audio_empty">No audio tracks yet.\nToggle \"AUDIO ONLY\" on the deck to rip audio!</string>
 
     <!-- Media item actions -->
