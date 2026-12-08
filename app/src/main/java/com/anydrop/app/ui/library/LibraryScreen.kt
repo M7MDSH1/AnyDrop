@@ -499,10 +499,11 @@ private sealed interface NameDialog {
  * the keyboard's search key or a scroll of the grid puts the keyboard away.
  */
 @Composable
-private fun LibrarySearchField(
+internal fun LibrarySearchField(
     query: String,
     onQueryChange: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    hint: String = stringResource(R.string.library_search_hint)
 ) {
     val focusManager = LocalFocusManager.current
     var focused by remember { mutableStateOf(false) }
@@ -545,7 +546,7 @@ private fun LibrarySearchField(
                 Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                     if (query.isEmpty()) {
                         Text(
-                            stringResource(R.string.library_search_hint),
+                            hint,
                             color = TextFaint,
                             fontFamily = AppFont,
                             fontSize = 15.sp,
@@ -575,7 +576,7 @@ private fun LibrarySearchField(
 }
 
 @Composable
-private fun SortButton(label: String, active: Boolean, onClick: () -> Unit) {
+internal fun SortButton(label: String, active: Boolean, onClick: () -> Unit) {
     TextButton(
         onClick = onClick,
         modifier = Modifier.height(28.dp),
@@ -592,7 +593,7 @@ private fun SortButton(label: String, active: Boolean, onClick: () -> Unit) {
 
 /** All / Videos / Images: text tabs, the current one underlined in the accent. */
 @Composable
-private fun FilterTab(label: String, active: Boolean, onClick: () -> Unit) {
+internal fun FilterTab(label: String, active: Boolean, onClick: () -> Unit) {
     Column(
         Modifier.clickable(role = androidx.compose.ui.semantics.Role.Tab, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally

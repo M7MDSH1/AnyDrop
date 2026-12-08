@@ -171,19 +171,21 @@ internal fun AudioPlayerContent(
     // Play [current]: just a jump when the service already has this queue, else load it.
     LaunchedEffect(controller, current.id, queue.map { it.id }) {
         val c = controller ?: return@LaunchedEffect
-        if (c.currentMediaItem?.mediaId == current.id && (c.mediaItemCount == queue.size || !takeOver)) {
+        val sameSong = c.currentMediaItem?.mediaId == current.id
+        val sameQueue = c.mediaItemCount == queue.size &&
+            (0 until c.mediaItemCount).all { c.getMediaItemAt(it).mediaId == queue[it].id }
+        if (sameSong && (sameQueue || !takeOver)) {
             if (!c.isPlaying && takeOver && !started) c.play()
             started = true
             return@LaunchedEffect
         }
         started = true
         val index = queue.indexOfFirst { it.id == current.id }.coerceAtLeast(0)
-        val sameQueue = c.mediaItemCount == queue.size &&
-            (0 until c.mediaItemCount).all { c.getMediaItemAt(it).mediaId == queue[it].id }
         if (sameQueue) {
             c.seekTo(index, 0L)
         } else {
-            c.setMediaItems(queue.map { it.toPlayable() }, index, startPositionMs)
+            // The song playing, picked again from another list: it goes on from where it is.
+            c.setMediaItems(queue.map { it.toPlayable() }, index, if (sameSong) c.currentPosition else startPositionMs)
         }
         // A video played as sound only: no picture to decode.
         c.trackSelectionParameters = c.trackSelectionParameters.buildUpon()

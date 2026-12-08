@@ -51,6 +51,17 @@ class LibraryRepository(private val context: Context) {
     private val _audioItems = MutableStateFlow<List<MediaItem>>(emptyList())
     val audioItems: StateFlow<List<MediaItem>> = _audioItems.asStateFlow()
 
+    private val _audioQueue = MutableStateFlow<List<String>>(emptyList())
+    /**
+     * The songs (ids) the Audio tab showed when one was played from it, in its order: what plays
+     * next, and where a swipe goes. Set only by playing, so a later search doesn't change it.
+     */
+    val audioQueue: StateFlow<List<String>> = _audioQueue.asStateFlow()
+
+    fun setAudioQueue(ids: List<String>) {
+        _audioQueue.value = ids
+    }
+
     private val _sortMode = MutableStateFlow(SortMode.DATE)
     val sortMode: StateFlow<SortMode> = _sortMode.asStateFlow()
 
@@ -433,6 +444,8 @@ class LibraryRepository(private val context: Context) {
                 MediaStore.Audio.Media._ID,
                 MediaStore.Audio.Media.DISPLAY_NAME,
                 MediaStore.Audio.Media.TITLE,
+                MediaStore.Audio.Media.ARTIST,
+                MediaStore.Audio.Media.ALBUM,
                 MediaStore.Audio.Media.DATA,
                 MediaStore.Audio.Media.DURATION,
                 MediaStore.Audio.Media.SIZE,
@@ -469,6 +482,9 @@ class LibraryRepository(private val context: Context) {
                     )
                     val dataPath = it.getString(it.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA)) ?: ""
                     val dateAdded = it.getLong(it.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED))
+                    // The gallery says "<unknown>" for a song without the tag.
+                    fun tag(column: String) = it.getString(it.getColumnIndexOrThrow(column))
+                        ?.takeUnless { value -> value == MediaStore.UNKNOWN_STRING }.orEmpty()
                     audio.add(
                         MediaItem(
                             id = "aud_$id",
@@ -479,7 +495,9 @@ class LibraryRepository(private val context: Context) {
                             fileSize = size,
                             downloadedAt = dateAdded * 1000, // DATE_ADDED is in seconds
                             source = MediaSource.UNKNOWN,
-                            isAudio = true
+                            isAudio = true,
+                            creator = tag(MediaStore.Audio.Media.ARTIST),
+                            album = tag(MediaStore.Audio.Media.ALBUM)
                         )
                     )
                 }

@@ -9,7 +9,7 @@ import java.util.Locale
 /**
  * Forgiving text matching for the library search: case, accents and Arabic
  * spelling variants are ignored, and every typed word must appear somewhere in
- * the item's title, creator, platform or file name (in any order).
+ * the item's title, creator, album, platform or file name (in any order).
  */
 object SearchText {
 
@@ -42,6 +42,7 @@ object SearchText {
             buildString {
                 append(item.title).append(' ')
                 append(item.creator).append(' ')
+                append(item.album).append(' ')
                 if (item.source != MediaSource.UNKNOWN) append(item.source.displayName).append(' ')
                 if (item.localFilePath.isNotEmpty()) append(File(item.localFilePath).name)
             }

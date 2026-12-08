@@ -127,7 +127,57 @@
 
     <!-- Audio -->
     <string name="audio_title">الصوتيات</string>
-    <string name="tracks_count">%1$d مقطع</string>
+    <plurals name="tracks_count">
+        <item quantity="zero">لا أغاني</item>
+        <item quantity="one">أغنية واحدة</item>
+        <item quantity="two">أغنيتان</item>
+        <item quantity="few">%d أغانٍ</item>
+        <item quantity="many">%d أغنية</item>
+        <item quantity="other">%d أغنية</item>
+    </plurals>
+    <string name="audio_search_hint">ابحث عن أغنية أو فنان أو ألبوم…</string>
+    <string name="audio_view_songs">الأغاني</string>
+    <string name="audio_view_artists">الفنانون</string>
+    <string name="audio_view_albums">الألبومات</string>
+    <string name="audio_view_playlists">قوائم التشغيل</string>
+    <string name="sort_name">الاسم</string>
+    <string name="sort_artist">الفنان</string>
+    <plurals name="artists_count">
+        <item quantity="zero">لا فنانين</item>
+        <item quantity="one">فنان واحد</item>
+        <item quantity="two">فنانان</item>
+        <item quantity="few">%d فنانين</item>
+        <item quantity="many">%d فنانًا</item>
+        <item quantity="other">%d فنان</item>
+    </plurals>
+    <plurals name="albums_count">
+        <item quantity="zero">لا ألبومات</item>
+        <item quantity="one">ألبوم واحد</item>
+        <item quantity="two">ألبومان</item>
+        <item quantity="few">%d ألبومات</item>
+        <item quantity="many">%d ألبومًا</item>
+        <item quantity="other">%d ألبوم</item>
+    </plurals>
+    <plurals name="playlists_count">
+        <item quantity="zero">لا قوائم تشغيل</item>
+        <item quantity="one">قائمة تشغيل واحدة</item>
+        <item quantity="two">قائمتا تشغيل</item>
+        <item quantity="few">%d قوائم تشغيل</item>
+        <item quantity="many">%d قائمة تشغيل</item>
+        <item quantity="other">%d قائمة تشغيل</item>
+    </plurals>
+    <string name="unknown_artist">فنان غير معروف</string>
+    <string name="unknown_album">ألبوم غير معروف</string>
+    <string name="play_all">تشغيل الكل</string>
+    <string name="new_playlist">قائمة تشغيل جديدة</string>
+    <string name="playlist_name_hint">الاسم، مثل: سفر</string>
+    <string name="add_to_playlist">إضافة إلى قائمة تشغيل</string>
+    <string name="remove_from_playlist">إزالة من قائمة التشغيل</string>
+    <string name="playlist_delete">حذف قائمة التشغيل</string>
+    <string name="playlist_delete_message">حذف «%1$s»؟ تبقى أغانيها في الصوتيات.</string>
+    <string name="playlists_empty">لا توجد قوائم تشغيل بعد. أنشئ واحدة من هنا، أو أضف إليها أغاني من قائمة ⋮ بجانب الأغنية.</string>
+    <string name="playlist_empty">هذه القائمة فارغة. أضف إليها أغاني من قائمة ⋮ بجانب الأغنية.</string>
+    <string name="audio_no_match">لا توجد أغانٍ تطابق «%1$s».</string>
     <string name="audio_now_playing">قيد التشغيل الآن</string>
     <string name="audio_paused">متوقف مؤقتًا</string>
     <string name="audio_empty">لا توجد مقاطع صوتية بعد.\nفعّل \"صوت فقط\" في الديك لاستخراج الصوت!</string>

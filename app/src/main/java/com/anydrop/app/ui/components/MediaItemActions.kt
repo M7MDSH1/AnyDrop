@@ -35,6 +35,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -73,7 +75,9 @@ fun MediaItemDropdown(
     onInfo: () -> Unit,
     onAddToCollection: (() -> Unit)? = null,
     onRename: (() -> Unit)? = null,
-    onSaveSound: (() -> Unit)? = null
+    onSaveSound: (() -> Unit)? = null,
+    onAddToPlaylist: (() -> Unit)? = null,
+    onRemoveFromPlaylist: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
@@ -90,6 +94,20 @@ fun MediaItemDropdown(
                 text = { Text(stringResource(R.string.add_to_collection), fontFamily = AppFont) },
                 leadingIcon = { Icon(Icons.Default.CreateNewFolder, null, tint = AccentText) },
                 onClick = { onDismiss(); add() }
+            )
+        }
+        onAddToPlaylist?.let { add ->
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.add_to_playlist), fontFamily = AppFont) },
+                leadingIcon = { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, null, tint = AccentText) },
+                onClick = { onDismiss(); add() }
+            )
+        }
+        onRemoveFromPlaylist?.let { remove ->
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.remove_from_playlist), fontFamily = AppFont) },
+                leadingIcon = { Icon(Icons.Default.RemoveCircleOutline, null, tint = AccentText) },
+                onClick = { onDismiss(); remove() }
             )
         }
         onSaveSound?.let { save ->

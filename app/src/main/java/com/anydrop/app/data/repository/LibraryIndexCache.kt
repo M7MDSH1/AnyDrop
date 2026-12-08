@@ -53,7 +53,8 @@ class LibraryIndexCache(private val context: Context) {
     fun signature(media: List<MediaItem>, audio: List<MediaItem>): Long {
         var sig = media.size.toLong() * 31L + audio.size
         media.forEach { sig += it.downloadedAt + it.fileSize }
-        audio.forEach { sig += it.downloadedAt + it.fileSize }
+        // Tags too: a song's artist or album can change without its size.
+        audio.forEach { sig += it.downloadedAt + it.fileSize + (it.creator + '\u0000' + it.album).hashCode() }
         return sig
     }
 
@@ -82,6 +83,7 @@ class LibraryIndexCache(private val context: Context) {
         put("isImage", isImage)
         put("creator", creator)
         put("creatorUrl", creatorUrl)
+        put("album", album)
         put("fromAnyDrop", fromAnyDrop)
     }
 
@@ -109,6 +111,7 @@ class LibraryIndexCache(private val context: Context) {
                     isImage = o.optBoolean("isImage"),
                     creator = o.optString("creator"),
                     creatorUrl = o.optString("creatorUrl"),
+                    album = o.optString("album"),
                     fromAnyDrop = o.optBoolean("fromAnyDrop")
                 )
             )

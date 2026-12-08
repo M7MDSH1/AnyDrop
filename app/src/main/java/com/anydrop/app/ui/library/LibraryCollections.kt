@@ -255,31 +255,34 @@ private fun ScopeChip(
     }
 }
 
-/** Pick the collection to add the chosen items to, or make a new one. */
+/** Pick the collection (or the Audio tab's playlist) to add the chosen items to, or make a new one. */
 @Composable
 fun AddToCollectionDialog(
     collections: List<MediaCollection>,
     counts: Map<String, Int>,
     onPick: (MediaCollection) -> Unit,
     onNew: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    title: String = stringResource(R.string.add_to_collection_title),
+    newLabel: String = stringResource(R.string.new_collection),
+    icon: ImageVector = Icons.Filled.FolderOpen
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MediumGray,
-        title = { Text(stringResource(R.string.add_to_collection_title), color = AccentText, fontFamily = AppFont) },
+        title = { Text(title, color = AccentText, fontFamily = AppFont) },
         text = {
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
                 items(collections, key = { it.id }) { collection ->
                     PickerRow(
-                        icon = Icons.Filled.FolderOpen,
+                        icon = icon,
                         label = collection.name,
                         trailing = counts[collection.id]?.toString(),
                         onClick = { onPick(collection) }
                     )
                 }
                 item {
-                    PickerRow(icon = Icons.Filled.Add, label = stringResource(R.string.new_collection), accent = true, onClick = onNew)
+                    PickerRow(icon = Icons.Filled.Add, label = newLabel, accent = true, onClick = onNew)
                 }
             }
         },
@@ -323,7 +326,8 @@ fun CollectionNameDialog(
     initial: String,
     confirmLabel: String,
     onConfirm: (String) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    hint: String = stringResource(R.string.collection_name_hint)
 ) {
     var name by remember { mutableStateOf(initial) }
     val focus = remember { FocusRequester() }
@@ -339,7 +343,7 @@ fun CollectionNameDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it.replace("\n", "").take(40) },
-                    placeholder = { Text(stringResource(R.string.collection_name_hint)) },
+                    placeholder = { Text(hint) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { confirm() }),
@@ -370,15 +374,22 @@ fun CollectionNameDialog(
 }
 
 @Composable
-fun DeleteCollectionDialog(name: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+fun DeleteCollectionDialog(
+    name: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    title: String = stringResource(R.string.collection_delete_title),
+    message: String = stringResource(R.string.collection_delete_message, name),
+    confirmLabel: String = stringResource(R.string.collection_delete)
+) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MediumGray,
-        title = { Text(stringResource(R.string.collection_delete_title), color = LedRed, fontFamily = AppFont) },
-        text = { Text(stringResource(R.string.collection_delete_message, name), color = White, fontSize = 13.sp) },
+        title = { Text(title, color = LedRed, fontFamily = AppFont) },
+        text = { Text(message, color = White, fontSize = 13.sp) },
         confirmButton = {
             TextButton(onClick = onConfirm) {
-                Text(stringResource(R.string.collection_delete), color = LedRed, fontFamily = AppFont)
+                Text(confirmLabel, color = LedRed, fontFamily = AppFont)
             }
         },
         dismissButton = {

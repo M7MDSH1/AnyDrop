@@ -80,6 +80,13 @@ class CollectionsRepository @Inject constructor(
     private val _collections = MutableStateFlow(loadCollections(prefs.getString(KEY_COLLECTIONS, null)))
     val collections: StateFlow<List<MediaCollection>> = _collections.asStateFlow()
 
+    private val _playlists = MutableStateFlow(loadCollections(prefs.getString(KEY_PLAYLISTS, null)))
+    /**
+     * The Audio tab's playlists, songs in the order added. Songs are kept by id only: a song's
+     * title is no file name, and a video saved as sound shares its video's name.
+     */
+    val playlists: StateFlow<List<MediaCollection>> = _playlists.asStateFlow()
+
     fun isFavorite(item: MediaItem): Boolean = item in MediaRefIndex(_favorites.value)
 
     private val _removedFavorites = MutableStateFlow<RemovedFavorites?>(null)
@@ -155,6 +162,42 @@ class CollectionsRepository @Inject constructor(
             else collection.copy(items = collection.items.filterNot { ref -> items.any { ref.matches(it) } })
         })
 
+    fun createPlaylist(name: String, songs: List<MediaItem> = emptyList()): MediaCollection {
+        val playlist = MediaCollection(UUID.randomUUID().toString(), name.trim(), songs.map { MediaRef(it.id, "") }.distinct())
+        savePlaylists(_playlists.value + playlist)
+        return playlist
+    }
+
+    fun renamePlaylist(id: String, name: String) =
+        savePlaylists(_playlists.value.map { if (it.id == id) it.copy(name = name.trim()) else it })
+
+    fun deletePlaylist(id: String) = savePlaylists(_playlists.value.filterNot { it.id == id })
+
+    /** Adds [songs] to the end of the playlist; ones already in it stay where they are. Returns how many were new. */
+    fun addToPlaylist(id: String, songs: List<MediaItem>): Int {
+        val playlist = _playlists.value.firstOrNull { it.id == id } ?: return 0
+        val fresh = songs.map { MediaRef(it.id, "") }.distinct().filterNot { it in playlist.items }
+        savePlaylists(_playlists.value.map { if (it.id == id) it.copy(items = it.items + fresh) else it })
+        return fresh.size
+    }
+
+    fun removeFromPlaylist(id: String, songs: List<MediaItem>) {
+        val ids = songs.mapTo(HashSet()) { it.id }
+        savePlaylists(_playlists.value.map { if (it.id == id) it.copy(items = it.items.filterNot { ref -> ref.id in ids }) else it })
+    }
+
+    /** Songs deleted from the device leave every playlist. */
+    fun forgetSongs(ids: Collection<String>) {
+        if (ids.isEmpty() || _playlists.value.none { p -> p.items.any { it.id in ids } }) return
+        savePlaylists(_playlists.value.map { p -> p.copy(items = p.items.filterNot { it.id in ids }) })
+    }
+
+    /** A renamed song that got a new id stays in its playlists. */
+    fun renameSong(oldId: String, newId: String) {
+        if (oldId == newId || _playlists.value.none { p -> p.items.any { it.id == oldId } }) return
+        savePlaylists(_playlists.value.map { p -> p.copy(items = p.items.map { if (it.id == oldId) MediaRef(newId, "") else it }.distinct()) })
+    }
+
     /** Deleted from the device: drop them from favorites and every collection. */
     fun forget(items: List<MediaItem>) {
         if (items.isEmpty()) return
@@ -195,15 +238,23 @@ class CollectionsRepository @Inject constructor(
     }
 
     private fun saveCollections(list: List<MediaCollection>) {
-        val arr = JSONArray()
-        list.forEach { c -> arr.put(JSONObject().put("id", c.id).put("name", c.name).put("items", refsToJson(c.items))) }
-        prefs.edit().putString(KEY_COLLECTIONS, arr.toString()).apply()
+        prefs.edit().putString(KEY_COLLECTIONS, collectionsToJson(list)).apply()
         _collections.value = list
+    }
+
+    private fun savePlaylists(list: List<MediaCollection>) {
+        prefs.edit().putString(KEY_PLAYLISTS, collectionsToJson(list)).apply()
+        _playlists.value = list
     }
 
     companion object {
         private const val KEY_FAVORITES = "favorites"
         private const val KEY_COLLECTIONS = "collections"
+        private const val KEY_PLAYLISTS = "playlists"
+
+        private fun collectionsToJson(list: List<MediaCollection>) = JSONArray().apply {
+            list.forEach { c -> put(JSONObject().put("id", c.id).put("name", c.name).put("items", refsToJson(c.items))) }
+        }.toString()
 
         private fun refsToJson(refs: List<MediaRef>) = JSONArray().apply {
             refs.forEach { put(JSONObject().put("id", it.id).put("name", it.name)) }

@@ -123,8 +123,8 @@ class PlayerViewModel @Inject constructor(
             ) { items, filter, sort, query, scope ->
                 collectionsRepository.filter(libraryRepository.orderedMedia(items, filter, sort, query), scope)
             }
-            combine(media, libraryRepository.audioItems) { items, audios ->
-                items + audios.sortedByDescending { it.downloadedAt }
+            combine(media, libraryRepository.audioItems, libraryRepository.audioQueue) { items, audios, queue ->
+                items + songOrder(audios, queue, mediaId)
             }
                 .collect { items ->
                     _allMedia.value = items
@@ -266,7 +266,7 @@ class PlayerViewModel @Inject constructor(
         _externalDeleteTarget.value?.let { target ->
             return PlayerDeleteResult(libraryRepository.deleteExternal(target, media.title), null)
         }
-        val all = _allMedia.value
+        val all = neighboursOf(media)
         val index = all.indexOfFirst { it.id == media.id }
         val advanceTargetId = if (index >= 0) {
             all.getOrNull(index + 1)?.id ?: all.getOrNull(index - 1)?.id
@@ -283,9 +283,23 @@ class PlayerViewModel @Inject constructor(
         viewModelScope.launch { libraryRepository.refreshLibrary() }
     }
 
+    /**
+     * Songs in the order the Audio tab played them from when that list holds [mediaId] (the song
+     * opened), else every song, newest first (a song opened from its notification or elsewhere).
+     */
+    private fun songOrder(songs: List<MediaItem>, queue: List<String>, mediaId: String?): List<MediaItem> {
+        if (mediaId == null || mediaId !in queue) return songs.sortedByDescending { it.downloadedAt }
+        val byId = songs.associateBy { it.id }
+        return queue.mapNotNull { byId[it] }
+    }
+
+    /** What a swipe or a delete moves to from [media]: a song's neighbours are songs. */
+    private fun neighboursOf(media: MediaItem): List<MediaItem> =
+        if (media.isAudio) _allMedia.value.filter { it.isAudio } else _allMedia.value
+
     private fun updateNavigation() {
         val current = _currentMedia.value ?: return
-        val all = _allMedia.value
+        val all = neighboursOf(current)
         if (all.isEmpty()) return
 
         val index = all.indexOfFirst { it.id == current.id }

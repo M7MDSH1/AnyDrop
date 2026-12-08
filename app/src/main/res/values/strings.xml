@@ -127,7 +127,41 @@
 
     <!-- Audio -->
     <string name="audio_title">Audio</string>
-    <string name="tracks_count">%1$d songs</string>
+    <plurals name="tracks_count">
+        <item quantity="one">%d song</item>
+        <item quantity="other">%d songs</item>
+    </plurals>
+    <string name="audio_search_hint">Search songs, artists, albums…</string>
+    <string name="audio_view_songs">Songs</string>
+    <string name="audio_view_artists">Artists</string>
+    <string name="audio_view_albums">Albums</string>
+    <string name="audio_view_playlists">Playlists</string>
+    <string name="sort_name">Name</string>
+    <string name="sort_artist">Artist</string>
+    <plurals name="artists_count">
+        <item quantity="one">%d artist</item>
+        <item quantity="other">%d artists</item>
+    </plurals>
+    <plurals name="albums_count">
+        <item quantity="one">%d album</item>
+        <item quantity="other">%d albums</item>
+    </plurals>
+    <plurals name="playlists_count">
+        <item quantity="one">%d playlist</item>
+        <item quantity="other">%d playlists</item>
+    </plurals>
+    <string name="unknown_artist">Unknown artist</string>
+    <string name="unknown_album">Unknown album</string>
+    <string name="play_all">Play all</string>
+    <string name="new_playlist">New playlist</string>
+    <string name="playlist_name_hint">Name, e.g. Road trip</string>
+    <string name="add_to_playlist">Add to playlist</string>
+    <string name="remove_from_playlist">Remove from playlist</string>
+    <string name="playlist_delete">Delete playlist</string>
+    <string name="playlist_delete_message">Delete “%1$s”? Its songs stay in Audio.</string>
+    <string name="playlists_empty">No playlists yet. Make one here, or add songs to one from a song\'s ⋮ menu.</string>
+    <string name="playlist_empty">Nothing in this playlist yet. Add songs from a song\'s ⋮ menu.</string>
+    <string name="audio_no_match">No songs match “%1$s”.</string>
     <string name="audio_now_playing">Now playing</string>
     <string name="audio_paused">Paused</string>
     <string name="audio_empty">No audio tracks yet.\nToggle \"AUDIO ONLY\" on the deck to rip audio!</string>

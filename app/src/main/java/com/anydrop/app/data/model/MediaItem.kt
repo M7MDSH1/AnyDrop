@@ -18,6 +18,8 @@ data class MediaItem(
     val isImage: Boolean = false,
     val creator: String = "",
     val creatorUrl: String = "",
+    /** A song's album (the gallery names untagged songs after their folder); blank for the rest. */
+    val album: String = "",
     /** Downloaded with AnyDrop (its own folder or its gallery album), not just found on the device. */
     val fromAnyDrop: Boolean = false
 )
