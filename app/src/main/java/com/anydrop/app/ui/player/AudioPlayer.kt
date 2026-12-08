@@ -184,8 +184,10 @@ internal fun AudioPlayerContent(
         if (sameQueue) {
             c.seekTo(index, 0L)
         } else {
-            // The song playing, picked again from another list: it goes on from where it is.
-            c.setMediaItems(queue.map { it.toPlayable() }, index, if (sameSong) c.currentPosition else startPositionMs)
+            // The song playing, picked again from another list: it goes on from where it is
+            // (one that had ended starts over; its end position would skip straight to the next song).
+            val goOn = sameSong && c.playbackState != Player.STATE_ENDED
+            c.setMediaItems(queue.map { it.toPlayable() }, index, if (goOn) c.currentPosition else startPositionMs)
         }
         // A video played as sound only: no picture to decode.
         c.trackSelectionParameters = c.trackSelectionParameters.buildUpon()
