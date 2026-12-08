@@ -122,6 +122,8 @@ import com.anydrop.app.ui.theme.tracked
 fun LibraryScreen(
     viewModel: LibraryViewModel = hiltViewModel(),
     onPlayMedia: (MediaItem) -> Unit = {},
+    /** Opens the video editor; true = straight to "Compress". */
+    onEditVideo: (MediaItem, Boolean) -> Unit = { _, _ -> },
     scrollToTopFlow: Flow<String>? = null
 ) {
     val mediaItems by viewModel.mediaItems.collectAsState()
@@ -480,6 +482,8 @@ fun LibraryScreen(
                         onSaveSound = if (item.isImage || item.isAudio) null else ({
                             viewModel.saveSound(item) { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
                         }),
+                        onEditVideo = if (item.isImage || item.isAudio) null else ({ onEditVideo(item, false) }),
+                        onCompress = if (item.isImage || item.isAudio) null else ({ onEditVideo(item, true) }),
                         onInfo = { infoItem = item }
                     )
                 }
@@ -624,6 +628,8 @@ private fun LibraryCard(
     onDelete: () -> Unit = {},
     onRename: () -> Unit = {},
     onSaveSound: (() -> Unit)? = null,
+    onEditVideo: (() -> Unit)? = null,
+    onCompress: (() -> Unit)? = null,
     onInfo: () -> Unit = {}
 ) {
     var menuOpen by remember { mutableStateOf(false) }
@@ -707,7 +713,9 @@ private fun LibraryCard(
                     onInfo = onInfo,
                     onAddToCollection = onAddToCollection,
                     onRename = onRename,
-                    onSaveSound = onSaveSound
+                    onSaveSound = onSaveSound,
+                    onEditVideo = onEditVideo,
+                    onCompress = onCompress
                 )
             }
         }

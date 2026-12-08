@@ -37,6 +37,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.RemoveCircleOutline
+import androidx.compose.material.icons.filled.Compress
+import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -76,6 +78,8 @@ fun MediaItemDropdown(
     onAddToCollection: (() -> Unit)? = null,
     onRename: (() -> Unit)? = null,
     onSaveSound: (() -> Unit)? = null,
+    onEditVideo: (() -> Unit)? = null,
+    onCompress: (() -> Unit)? = null,
     onAddToPlaylist: (() -> Unit)? = null,
     onRemoveFromPlaylist: (() -> Unit)? = null
 ) {
@@ -115,6 +119,20 @@ fun MediaItemDropdown(
                 text = { Text(stringResource(R.string.menu_save_sound), fontFamily = AppFont) },
                 leadingIcon = { Icon(Icons.Default.MusicNote, null, tint = AccentText) },
                 onClick = { onDismiss(); save() }
+            )
+        }
+        onEditVideo?.let { edit ->
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.menu_edit_video), fontFamily = AppFont) },
+                leadingIcon = { Icon(Icons.Default.ContentCut, null, tint = AccentText) },
+                onClick = { onDismiss(); edit() }
+            )
+        }
+        onCompress?.let { compress ->
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.menu_compress), fontFamily = AppFont) },
+                leadingIcon = { Icon(Icons.Default.Compress, null, tint = AccentText) },
+                onClick = { onDismiss(); compress() }
             )
         }
         onRename?.let { rename ->

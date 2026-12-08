@@ -23,6 +23,7 @@ import com.anydrop.app.sharedUrlFlow
 import com.anydrop.app.ui.audio.AudioScreen
 import com.anydrop.app.ui.browser.BrowserScreen
 import com.anydrop.app.ui.browser.BrowserTabs
+import com.anydrop.app.ui.edit.EditVideoScreen
 import com.anydrop.app.ui.library.LibraryScreen
 import com.anydrop.app.ui.player.PlayerScreen
 import com.anydrop.app.ui.settings.CookieImportScreen
@@ -39,6 +40,8 @@ object Routes {
     /** [nowPlaying]: opened from the music notification (see [PlayerScreen]'s fromNotification). */
     const val PLAYER = "player/{mediaId}?nowPlaying={nowPlaying}"
     const val SETTINGS = "settings"
+    /** [compress]: open as "Compress" instead of the editor. */
+    const val EDIT = "edit/{mediaId}?compress={compress}"
     const val COOKIE_IMPORT = "cookie_import"
 }
 
@@ -98,8 +101,22 @@ fun AnyDropNavGraph(
                 onPlayMedia = { mediaItem ->
                     navController.navigate("player/${mediaItem.id}")
                 },
+                onEditVideo = { mediaItem, compress ->
+                    navController.navigate("edit/${android.net.Uri.encode(mediaItem.id)}?compress=$compress")
+                },
                 scrollToTopFlow = scrollToTopFlow
             )
+        }
+
+        composable(
+            route = Routes.EDIT,
+            arguments = listOf(
+                navArgument("mediaId") { type = NavType.StringType },
+                navArgument("compress") { type = NavType.BoolType; defaultValue = false }
+            )
+        ) {
+            // Only while the editor is still open: "Saved" can land just as the user goes back.
+            EditVideoScreen(onBack = { navController.popBackStack(Routes.EDIT, inclusive = true) })
         }
 
         composable(Routes.AUDIO) {
