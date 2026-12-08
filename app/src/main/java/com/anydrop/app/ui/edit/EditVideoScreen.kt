@@ -264,7 +264,8 @@ fun EditVideoScreen(onBack: () -> Unit, viewModel: EditVideoViewModel = hiltView
                     else -> {
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             options.forEach { (mb, _) ->
-                                AppChip("$mb MB", selected = sizeMb == mb, onClick = { if (!saving) sizeMb = mb })
+                                // Isolated: "16 MB" reads the same in right-to-left text.
+                                AppChip("\u2068$mb MB\u2069", selected = sizeMb == mb, onClick = { if (!saving) sizeMb = mb })
                             }
                         }
                         options.firstOrNull { it.first == sizeMb }?.let { (_, plan) ->

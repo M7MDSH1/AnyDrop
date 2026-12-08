@@ -508,7 +508,7 @@
     <string name="compress_size">الحجم الجديد</string>
     <string name="compress_picture">دقة الصورة: %1$s</string>
     <string name="compress_saving_again">ما زال كبيرًا، نحاول بحجم أصغر… %1$d%%</string>
-    <string name="compress_too_big">تعذّر جعله أصغر من %1$s.</string>
+    <string name="compress_too_big">تعذّر جعله أصغر من \u2068%1$s\u2069.</string>
     <string name="compress_already_small">هذا الفيديو أصغر من 10 MB بالفعل.</string>
     <string name="compress_too_long">هذا الفيديو أطول من أن يصغُر إلى حجم أقل.</string>
     <string name="fetching_playlist">جارٍ قراءة قائمة التشغيل…</string>
