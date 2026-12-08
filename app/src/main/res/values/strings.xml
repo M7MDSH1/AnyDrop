@@ -497,7 +497,7 @@
     <string name="statuses_pick">Pick WhatsApp\'s folder</string>
     <string name="statuses_change">Change folder</string>
     <string name="statuses_empty">No statuses yet. Watch some in WhatsApp, then come back here.</string>
-    <string name="statuses_wrong_folder">That isn\'t WhatsApp\'s statuses folder. Pick the folder named .Statuses.</string>
+    <string name="statuses_wrong_folder">That isn\'t WhatsApp\'s statuses folder. Pick WhatsApp\'s Media folder.</string>
     <string name="status_photo">Status photo</string>
     <string name="status_video">Status video</string>
     <string name="status_save">Save</string>
