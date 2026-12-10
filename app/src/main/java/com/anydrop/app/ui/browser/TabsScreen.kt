@@ -27,7 +27,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -41,6 +43,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Workspaces
@@ -56,7 +59,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,14 +70,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -82,6 +92,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.anydrop.app.R
@@ -494,15 +505,20 @@ internal fun TabIcon(page: BrowserState, size: Dp, modifier: Modifier = Modifier
 
 /**
  * Under the address bar while the tab on screen is in a group (as in Chrome): the group's
- * tabs, one tap away, and a button for another tab in it.
+ * tabs, one tap away, each with an X to close it; a button for another tab in the group and
+ * one to close the whole group. Tabs that don't fit go on under those buttons, a sideways
+ * scroll away ([scroll] is kept by the browser, so it stays put as tabs change).
  */
 @Composable
 internal fun GroupStrip(
     group: TabGroup,
     members: List<BrowserTab>,
     currentId: Long,
+    scroll: ScrollState,
     onPick: (BrowserTab) -> Unit,
-    onAdd: () -> Unit
+    onClose: (BrowserTab) -> Unit,
+    onAdd: () -> Unit,
+    onCloseGroup: () -> Unit
 ) {
     val color = Color(group.argb)
     Row(
@@ -520,32 +536,138 @@ internal fun GroupStrip(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.widthIn(max = 110.dp)
         )
-        Spacer(Modifier.width(10.dp))
-        Row(
-            Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            members.forEach { member ->
-                val label = tabTitle(member.page)
-                TabIcon(
-                    member.page,
-                    30.dp,
-                    ring = if (member.id == currentId) color else null,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .semantics {
-                            contentDescription = label
-                            selected = member.id == currentId
-                        }
-                        .clickable { onPick(member) }
-                )
+        Spacer(Modifier.width(6.dp))
+        Box(Modifier.weight(1f)) {
+            Row(
+                Modifier.horizontalScroll(scroll).padding(horizontal = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                members.forEach { member ->
+                    key(member.id) { StripTab(member, member.id == currentId, color, onPick, onClose) }
+                }
+            }
+            // Shades where tabs go on out of sight, so they read as passing under the name and the buttons.
+            Box(Modifier.matchParentSize()) {
+                if (scroll.canScrollBackward) EdgeShade(Modifier.align(Alignment.CenterStart), towardsEnd = false)
+                if (scroll.canScrollForward) EdgeShade(Modifier.align(Alignment.CenterEnd), towardsEnd = true)
             }
         }
         IconButton(onClick = onAdd) {
             Icon(Icons.Filled.Add, stringResource(R.string.browser_new_tab_in_group), tint = color)
         }
+        IconButton(onClick = onCloseGroup) {
+            Box(Modifier.size(26.dp).border(1.5.dp, color, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.Close, stringResource(R.string.browser_close_group), tint = color, modifier = Modifier.size(16.dp))
+            }
+        }
     }
+}
+
+/** A tab in the [GroupStrip]: its icon, ringed while on screen, and an X on its corner. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun StripTab(member: BrowserTab, current: Boolean, color: Color, onPick: (BrowserTab) -> Unit, onClose: (BrowserTab) -> Unit) {
+    val label = tabTitle(member.page)
+    val inView = remember { BringIntoViewRequester() }
+    val density = LocalDensity.current
+    // The tab on screen scrolls into sight (picked by a swipe on the address bar, or just opened),
+    // clear of the edge shades so it isn't left dimmed under one.
+    LaunchedEffect(current) {
+        if (current) with(density) {
+            val shade = SHADE_WIDTH.toPx()
+            inView.bringIntoView(Rect(-shade, 0f, 38.dp.toPx() + shade, 38.dp.toPx()))
+        }
+    }
+    Box(Modifier.size(38.dp).bringIntoViewRequester(inView)) {
+        TabIcon(
+            member.page,
+            30.dp,
+            ring = if (current) color else null,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .clip(CircleShape)
+                .semantics {
+                    contentDescription = label
+                    selected = current
+                }
+                .clickable { onPick(member) }
+        )
+        // After the icon, so a touch on the corner is the X's.
+        Box(
+            Modifier.align(Alignment.TopEnd).size(22.dp).clip(CircleShape).clickable { onClose(member) },
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                Modifier.size(16.dp).clip(CircleShape).background(MediumGray).border(1.5.dp, Black, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Filled.Close, stringResource(R.string.browser_close_tab), tint = White, modifier = Modifier.size(10.dp))
+            }
+        }
+    }
+}
+
+private val SHADE_WIDTH = 20.dp
+
+/** Black fading in toward the strip's [towardsEnd] edge (mirrored in Arabic). */
+@Composable
+private fun EdgeShade(modifier: Modifier, towardsEnd: Boolean) {
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val toRight = towardsEnd != rtl
+    Box(
+        modifier
+            .fillMaxHeight()
+            .width(SHADE_WIDTH)
+            .background(Brush.horizontalGradient(if (toRight) listOf(Color.Transparent, Black) else listOf(Black, Color.Transparent)))
+    )
+}
+
+/**
+ * What's left of the [GroupStrip] once it went up behind the address bar: a thin edge under the
+ * bar with an arrow in the group's colour, covering none of the page; a tap brings the strip back.
+ */
+@Composable
+internal fun GroupBarHandle(group: TabGroup, onShow: () -> Unit) {
+    val color = Color(group.argb)
+    val label = stringResource(R.string.browser_show_group)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(Black)
+            .semantics { contentDescription = label }
+            .clickable(role = Role.Button, onClick = onShow)
+            .padding(bottom = 2.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(6.dp).clip(CircleShape).background(color))
+        Spacer(Modifier.width(4.dp))
+        Icon(Icons.Filled.KeyboardArrowDown, null, tint = color, modifier = Modifier.size(18.dp))
+    }
+}
+
+/** Asks before [group] and its tabs close. */
+@Composable
+internal fun CloseGroupDialog(group: TabGroup, count: Int, onClose: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MediumGray,
+        title = { Text(stringResource(R.string.browser_close_group), color = LedRed, fontFamily = AppFont) },
+        text = {
+            Text(
+                stringResource(R.string.browser_close_group_message, group.name.ifBlank { stringResource(R.string.browser_group) }, count),
+                color = White,
+                fontSize = 13.sp
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onClose) { Text(stringResource(R.string.btn_close), color = LedRed, fontFamily = AppFont) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.btn_cancel), color = White.copy(alpha = 0.6f), fontFamily = AppFont) }
+        }
+    )
 }
 
 /** Name and colour for a new group, or to change those of [group]. */

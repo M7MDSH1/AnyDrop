@@ -583,6 +583,10 @@
     <string name="browser_remove_from_group">إزالة من المجموعة</string>
     <string name="browser_ungroup">فكّ المجموعة</string>
     <string name="browser_close_group">إغلاق المجموعة</string>
+    <string name="browser_close_group_message">إغلاق «%1$s» مع علامات التبويب التي فيها (%2$d)؟</string>
+    <string name="browser_tab_closed">أُغلقت علامة التبويب</string>
+    <string name="browser_tabs_closed">أُغلقت علامات التبويب (%1$d)</string>
+    <string name="browser_show_group">إظهار المجموعة</string>
     <string name="progress_retrying">مشكلة في الاتصال، جارٍ إعادة المحاولة…</string>
     <string name="progress_waiting_connection">في انتظار الاتصال…</string>
     <string name="error_not_enough_space">المساحة غير كافية: يحتاج هذا إلى %1$s والمتاح في الهاتف %2$s.</string>

@@ -93,14 +93,18 @@ object TabList {
     }
 
     /**
-     * The tab on screen once [closing] are closed: [current] if it stays, else the nearest tab
-     * after it, then before it; null when none is left.
+     * The tab on screen once [closing] are closed, from [order] (id to group id): [current] if it
+     * stays, else the nearest tab after it, then before it, in its group while one is left there;
+     * null when none is left.
      */
-    fun afterClose(order: List<Long>, closing: Set<Long>, current: Long): Long? {
+    fun afterClose(order: List<Pair<Long, Long?>>, closing: Set<Long>, current: Long): Long? {
         if (current !in closing) return current
-        val at = order.indexOf(current)
-        return order.drop(at + 1).firstOrNull { it !in closing }
-            ?: order.take(at.coerceAtLeast(0)).lastOrNull { it !in closing }
+        fun nearest(ids: List<Long>): Long? {
+            val at = ids.indexOf(current)
+            return ids.drop(at + 1).firstOrNull { it !in closing } ?: ids.take(at.coerceAtLeast(0)).lastOrNull { it !in closing }
+        }
+        val group = order.firstOrNull { it.first == current }?.second
+        return group?.let { g -> nearest(order.filter { it.second == g }.map { it.first }) } ?: nearest(order.map { it.first })
     }
 
     /**
@@ -230,10 +234,12 @@ class BrowserTabs(private val appContext: Context) {
         currentId = tab.id
         live.remove(tab.id)
         live.add(tab.id)
-        TabList.toRelease(live, tab.id, MAX_LIVE).forEach { id ->
-            live.remove(id)
-            tabs.firstOrNull { it.id == id }?.page?.release()
-        }
+        trimLive()
+    }
+
+    private fun trimLive() = TabList.toRelease(live, currentId, MAX_LIVE).forEach { id ->
+        live.remove(id)
+        tabs.firstOrNull { it.id == id }?.page?.release()
     }
 
     /** Takes a picture of [tab]'s page for the grid of tabs, kept on the device for when the app starts afresh. */
@@ -256,16 +262,81 @@ class BrowserTabs(private val appContext: Context) {
     fun closeGroup(group: TabGroup) = close(tabsIn(group.id))
 
     private fun close(closing: List<BrowserTab>) {
-        val ids = closing.map { it.id }.toSet()
-        val next = TabList.afterClose(tabs.map { it.id }, ids, currentId)
+        forgetClosed()
         closing.forEach { it.page.destroy() }
-        io.execute { ids.forEach { pictureOf(it).delete() } }
+        io.execute { closing.forEach { pictureOf(it.id).delete() } }
+        takeOut(closing)
+    }
+
+    /**
+     * [closing] leave the list, and their groups if left empty; the tab on screen goes to the
+     * nearest. Returns the start page opened when no tab was left.
+     */
+    private fun takeOut(closing: List<BrowserTab>): BrowserTab? {
+        val ids = closing.map { it.id }.toSet()
+        val next = TabList.afterClose(tabs.map { it.id to it.groupId }, ids, currentId)
         live.removeAll(ids)
         tabs.removeAll { it.id in ids }
         groups.removeAll { g -> tabs.none { it.groupId == g.id } }
         val stays = tabs.firstOrNull { it.id == next }
         // The last tab closed leaves a new one on the start page, as other browsers do.
-        if (stays == null) open() else if (stays.id != currentId) select(stays)
+        if (stays == null) return open()
+        if (stays.id != currentId) select(stays)
+        return null
+    }
+
+    /** A tab closed with Undo on offer: where it was, its group (gone with its last tab) and whether it was on screen. */
+    class ClosedTab(val tab: BrowserTab, val at: Int, val group: TabGroup?, val wasCurrent: Boolean)
+
+    /** Tabs closed a moment ago from the group bar, oldest first: Undo brings them all back, until [UNDO_MS] pass. */
+    val closed = mutableStateListOf<ClosedTab>()
+
+    // The start page opened because the last tab closed; Undo takes it away again if still unused.
+    private var blank: BrowserTab? = null
+    private val forgetLater = Runnable { forgetClosed() }
+
+    /** Closes [tab] with Undo on offer: its page waits aside, paused, for [UNDO_MS]. */
+    fun closeForUndo(tab: BrowserTab) {
+        val at = tabs.indexOf(tab)
+        if (at < 0) return
+        val onScreen = tab.id == currentId
+        if (onScreen) capture(tab)
+        tab.page.pauseMedia()
+        closed += ClosedTab(tab, at, group(tab.groupId), onScreen)
+        takeOut(listOf(tab))?.let { blank = it }
+        main.removeCallbacks(forgetLater)
+        main.postDelayed(forgetLater, UNDO_MS)
+    }
+
+    /** Brings back the tabs in [closed] where they were, newest first so each place still fits, and shows the one that was on screen. */
+    fun undoClose() {
+        main.removeCallbacks(forgetLater)
+        val back = closed.toList()
+        closed.clear()
+        back.asReversed().forEach { c ->
+            c.group?.let { g -> if (groups.none { it.id == g.id }) groups.add(g) }
+            tabs.add(c.at.coerceAtMost(tabs.size), c.tab)
+            if (c.tab.page.webView != null) live.add(0, c.tab.id)
+        }
+        val shown = back.firstOrNull { it.wasCurrent }?.tab
+        if (shown != null) select(shown) else trimLive()
+        blank?.takeIf { it in tabs && it.id != currentId && it.page.currentUrl == null }?.let { stray ->
+            stray.page.destroy()
+            live.remove(stray.id)
+            tabs.remove(stray)
+        }
+        blank = null
+    }
+
+    /** The tabs in [closed] go for good. */
+    fun forgetClosed() {
+        main.removeCallbacks(forgetLater)
+        closed.forEach { c ->
+            c.tab.page.destroy()
+            io.execute { pictureOf(c.tab.id).delete() }
+        }
+        closed.clear()
+        blank = null
     }
 
     /** Puts [tab] in a new group and returns the group. */
@@ -367,6 +438,9 @@ class BrowserTabs(private val appContext: Context) {
         /** Tabs that keep their WebView; the others reload their page when shown again. */
         const val MAX_LIVE = 5
 
+        /** How long a tab closed from the group bar can be brought back. */
+        const val UNDO_MS = 5_000L
+
         // Writes and reads the tabs' pictures in order, off the main thread.
         private val io = Executors.newSingleThreadExecutor()
         private val main = Handler(Looper.getMainLooper())
@@ -396,6 +470,7 @@ fun rememberBrowserTabs(): BrowserTabs {
     DisposableEffect(tabs) {
         onDispose {
             tabs.keepOnDevice(TabList.toJson(tabs.snapshot()))
+            tabs.forgetClosed()
             tabs.tabs.forEach { it.page.destroy() }
         }
     }

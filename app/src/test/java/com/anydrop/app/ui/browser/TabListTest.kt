@@ -55,7 +55,7 @@ class TabListTest {
 
     @Test
     fun closingTheTabOnScreenShowsTheNextOne_thenThePrevious() {
-        val order = listOf(1L, 2L, 3L, 4L)
+        val order = listOf(1L to null, 2L to 100L, 3L to 100L, 4L to null)
         assertEquals(3L, TabList.afterClose(order, setOf(2L), current = 2L))
         assertEquals(3L, TabList.afterClose(order, setOf(4L), current = 4L))
         // Its whole group closed: past the group.
@@ -63,7 +63,17 @@ class TabListTest {
         assertEquals(2L, TabList.afterClose(order, setOf(3L, 4L), current = 4L))
         // Another tab closed: the one on screen stays.
         assertEquals(2L, TabList.afterClose(order, setOf(3L), current = 2L))
-        assertNull(TabList.afterClose(order, order.toSet(), current = 1L))
+        assertNull(TabList.afterClose(order, order.map { it.first }.toSet(), current = 1L))
+    }
+
+    @Test
+    fun closingATabInAGroupStaysInTheGroupWhileItHasTabs() {
+        // News is 2 and 5; tab 5 joined it from further down the list.
+        val order = listOf(1L to null, 2L to 100L, 3L to null, 4L to 200L, 5L to 100L)
+        assertEquals(5L, TabList.afterClose(order, setOf(2L), current = 2L))
+        assertEquals(2L, TabList.afterClose(order, setOf(5L), current = 5L))
+        // Its last tab: the nearest tab of all.
+        assertEquals(4L, TabList.afterClose(order, setOf(2L, 5L), current = 5L))
     }
 
     @Test

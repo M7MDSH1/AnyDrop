@@ -61,6 +61,12 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.ScrollState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -1235,6 +1241,14 @@ fun BrowserScreen(
         state.onPageDownload = { url, mime, disposition -> pageDownload(state, url, mime, disposition) }
     }
 
+    // The group bar, kept across the group's tabs: the group whose bar went up behind the
+    // address bar (the page was used; null: shown), and how far its tabs are scrolled.
+    val groupId = tabs.current.groupId
+    var barHiddenFor by rememberSaveable { mutableStateOf<Long?>(null) }
+    val barScroll = rememberSaveable(groupId, saver = ScrollState.Saver) { ScrollState(0) }
+    // Another group on screen (or none): its bar shows again.
+    LaunchedEffect(groupId) { if (barHiddenFor != groupId) barHiddenFor = null }
+
     Box(Modifier.fillMaxSize()) {
         val tab = tabs.current
         // A fresh page for each tab: its WebView, effects and messages are that tab's.
@@ -1245,6 +1259,9 @@ fun BrowserScreen(
                 tab,
                 tabs,
                 slide,
+                barHidden = groupId != null && barHiddenFor == groupId,
+                onBarHidden = { hide -> barHiddenFor = if (hide) tabs.current.groupId else null },
+                barScroll = barScroll,
                 onShowTabs = {
                     tabs.capture(tab)
                     tabsOpen = true
@@ -1277,6 +1294,9 @@ private fun BrowserPage(
     tab: BrowserTab,
     tabs: BrowserTabs,
     slide: TabSlide,
+    barHidden: Boolean,
+    onBarHidden: (Boolean) -> Unit,
+    barScroll: ScrollState,
     onShowTabs: () -> Unit,
     onAnalyze: (String) -> Unit,
     viewModel: BrowserViewModel
@@ -1284,6 +1304,11 @@ private fun BrowserPage(
     val state = tab.page
     val context = LocalContext.current
     var sheetOpen by remember { mutableStateOf(false) }
+    val group = tabs.group(tab.groupId)
+    var closingGroup by remember { mutableStateOf<TabGroup?>(null) }
+    // Using the page sends the group bar up behind the address bar.
+    val setBarHidden by rememberUpdatedState(onBarHidden)
+    val onPageUse = { setBarHidden(true) }
     val sites by viewModel.sites.collectAsState()
     // Start page editing: the site being added/edited (null = closed) and the one to remove.
     var siteEditor by remember { mutableStateOf<SiteEditor?>(null) }
@@ -1378,14 +1403,31 @@ private fun BrowserPage(
                 )
             }
         )
-        tabs.group(tab.groupId)?.let { group ->
-            GroupStrip(
-                group = group,
-                members = tabs.tabsIn(group.id),
-                currentId = tab.id,
-                onPick = tabs::select,
-                onAdd = { tabs.open(from = tabs.tabsIn(group.id).last(), groupId = group.id) }
-            )
+        group?.let { g ->
+            AnimatedVisibility(
+                visible = !barHidden,
+                enter = expandVertically(tween(BAR_MS), Alignment.Top) + slideInVertically(tween(BAR_MS)) { -it },
+                exit = shrinkVertically(tween(BAR_MS), Alignment.Top) + slideOutVertically(tween(BAR_MS)) { -it }
+            ) {
+                GroupStrip(
+                    group = g,
+                    members = tabs.tabsIn(g.id),
+                    currentId = tab.id,
+                    scroll = barScroll,
+                    onPick = tabs::select,
+                    onClose = tabs::closeForUndo,
+                    onAdd = { tabs.open(from = tabs.tabsIn(g.id).last(), groupId = g.id) },
+                    onCloseGroup = { closingGroup = g }
+                )
+            }
+            // Gone up behind the address bar: a thin edge with an arrow brings it back.
+            AnimatedVisibility(
+                visible = barHidden,
+                enter = expandVertically(tween(BAR_MS), Alignment.Top) + slideInVertically(tween(BAR_MS)) { -it },
+                exit = shrinkVertically(tween(BAR_MS), Alignment.Top) + slideOutVertically(tween(BAR_MS)) { -it }
+            ) {
+                GroupBarHandle(g, onShow = { setBarHidden(false) })
+            }
         }
         Box(Modifier.fillMaxWidth().height(2.dp)) {
             if (state.isLoading) {
@@ -1435,7 +1477,7 @@ private fun BrowserPage(
                         )
                     }
                 },
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize().onPageUse(onPageUse)
             )
             // Until the page shows, its picture rather than a blank page (3 s at most).
             if (state.covered) {
@@ -1446,23 +1488,50 @@ private fun BrowserPage(
                 if (state.preview != null) TabPreview(state, Modifier.fillMaxSize())
             }
             if (state.showingStart) {
-                StartPage(
-                    sites = sites,
-                    recent = history.take(5),
-                    onOpenHistory = { historyOpen = true },
-                    showRestore = sites != BrowserSitesRepository.DEFAULT_SITES,
-                    onOpen = state::load,
-                    onAdd = { siteEditor = SiteEditor(original = null, name = "", url = "") },
-                    onEdit = { site -> siteEditor = SiteEditor(original = site, name = site.name, url = site.url) },
-                    onMoveToTop = viewModel::moveSiteToTop,
-                    onRemove = { site -> siteToRemove = site },
-                    onRestore = viewModel::restoreDefaultSites
-                )
+                Box(Modifier.fillMaxSize().onPageUse(onPageUse)) {
+                    StartPage(
+                        sites = sites,
+                        recent = history.take(5),
+                        onOpenHistory = { historyOpen = true },
+                        showRestore = sites != BrowserSitesRepository.DEFAULT_SITES,
+                        onOpen = state::load,
+                        onAdd = { siteEditor = SiteEditor(original = null, name = "", url = "") },
+                        onEdit = { site -> siteEditor = SiteEditor(original = site, name = site.name, url = site.url) },
+                        onMoveToTop = viewModel::moveSiteToTop,
+                        onRemove = { site -> siteToRemove = site },
+                        onRestore = viewModel::restoreDefaultSites
+                    )
+                }
             } else {
-                Column(
-                    Modifier.align(Alignment.TopCenter).padding(top = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
+                DownloadFab(
+                    count = state.foundCount,
+                    onClick = {
+                        state.rescan()
+                        sheetOpen = true
+                    },
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)
+                )
+            }
+            Column(
+                Modifier.align(Alignment.TopCenter).padding(top = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                // Closed from the group bar a moment ago (the start page shows it too).
+                tabs.closed.firstOrNull()?.let { first ->
+                    PageMessage(key = first, onGone = tabs::forgetClosed) {
+                        Icon(Icons.Filled.Tab, null, tint = AccentText, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            if (tabs.closed.size > 1) stringResource(R.string.browser_tabs_closed, tabs.closed.size)
+                            else stringResource(R.string.browser_tab_closed),
+                            color = White,
+                            fontSize = 14.sp
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        PillButton(text = stringResource(R.string.undo), onClick = tabs::undoClose, style = PillStyle.Ghost, small = true)
+                    }
+                }
+                if (!state.showingStart) {
                     // First, so a pop-up refused meanwhile doesn't push it from under the finger.
                     state.translatePrompt?.let { prompt ->
                         TranslateMessage(
@@ -1516,14 +1585,6 @@ private fun BrowserPage(
                         }
                     }
                 }
-                DownloadFab(
-                    count = state.foundCount,
-                    onClick = {
-                        state.rescan()
-                        sheetOpen = true
-                    },
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)
-                )
             }
             if (address.editing) {
                 AddressSuggestions(
@@ -1610,6 +1671,18 @@ private fun BrowserPage(
         )
     }
 
+    closingGroup?.let { g ->
+        CloseGroupDialog(
+            group = g,
+            count = tabs.tabsIn(g.id).size,
+            onClose = {
+                closingGroup = null
+                tabs.closeGroup(g)
+            },
+            onDismiss = { closingGroup = null }
+        )
+    }
+
     if (sheetOpen) {
         val scan = state.scan
         val found = remember(scan) { scan?.toFormatInfos().orEmpty() }
@@ -1640,6 +1713,27 @@ private fun BrowserPage(
                     state.currentUrl?.let(onAnalyze)
                 }
             )
+        }
+    }
+}
+
+// How long the group bar takes to go up behind the address bar or come back.
+private const val BAR_MS = 220
+
+/**
+ * Calls [onUse] once a finger on the page lifts or starts to scroll: the page is being used.
+ * Seen before the page sees it, but never as the finger lands, so a change of layout it causes
+ * can't move the page under a tap.
+ */
+private fun Modifier.onPageUse(onUse: () -> Unit): Modifier = pointerInput(Unit) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        while (true) {
+            val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+            if (!change.pressed || (change.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+                onUse()
+                break
+            }
         }
     }
 }
