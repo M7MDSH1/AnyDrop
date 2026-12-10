@@ -1517,21 +1517,8 @@ private fun BrowserPage(
                         Modifier.align(Alignment.TopCenter).padding(top = 6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        // Closed from the group bar a moment ago (the start page shows it too).
-                        tabs.closed.firstOrNull()?.let { first ->
-                            PageMessage(key = first, onGone = tabs::forgetClosed) {
-                                Icon(Icons.Filled.Tab, null, tint = AccentText, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    if (tabs.closed.size > 1) stringResource(R.string.browser_tabs_closed, tabs.closed.size)
-                                    else stringResource(R.string.browser_tab_closed),
-                                    color = White,
-                                    fontSize = 14.sp
-                                )
-                                Spacer(Modifier.width(10.dp))
-                                PillButton(text = stringResource(R.string.undo), onClick = tabs::undoClose, style = PillStyle.Ghost, small = true)
-                            }
-                        }
+                        // Closed a moment ago (the start page shows it too).
+                        ClosedTabsMessage(tabs)
                         if (!state.showingStart) {
                             // First, so a pop-up refused meanwhile doesn't push it from under the finger.
                             state.translatePrompt?.let { prompt ->
@@ -1819,6 +1806,25 @@ private fun PageMessage(
         verticalAlignment = Alignment.CenterVertically,
         content = content
     )
+}
+
+/** Tabs closed a moment ago, with Undo, until that lapses or the message is dragged away. */
+@Composable
+internal fun ClosedTabsMessage(tabs: BrowserTabs, modifier: Modifier = Modifier) {
+    tabs.closed.firstOrNull()?.let { first ->
+        PageMessage(key = first, onGone = tabs::forgetClosed, modifier = modifier) {
+            Icon(Icons.Filled.Tab, null, tint = AccentText, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                if (tabs.closed.size > 1) stringResource(R.string.browser_tabs_closed, tabs.closed.size)
+                else stringResource(R.string.browser_tab_closed),
+                color = White,
+                fontSize = 14.sp
+            )
+            Spacer(Modifier.width(10.dp))
+            PillButton(text = stringResource(R.string.undo), onClick = tabs::undoClose, style = PillStyle.Ghost, small = true)
+        }
+    }
 }
 
 /** What [TranslateMessage] says: an offer to translate the page, or that it's done. */

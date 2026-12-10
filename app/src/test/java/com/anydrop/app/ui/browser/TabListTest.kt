@@ -67,6 +67,20 @@ class TabListTest {
     }
 
     @Test
+    fun undoPutsTabsClosedTogetherBackWhereTheyWere() {
+        // A group spread through the list (tabs joined it from elsewhere), closed at once.
+        val order = listOf(1L, 2L, 3L, 4L, 5L)
+        val closing = setOf(1L, 3L, 5L)
+        val places = TabList.undoPlaces(order, closing)
+        assertEquals(listOf(1L to 0, 3L to 1, 5L to 2), places)
+        // Put back last first, as BrowserTabs.undoClose does.
+        val back = order.filter { it !in closing }.toMutableList()
+        places.asReversed().forEach { (id, at) -> back.add(at, id) }
+        assertEquals(order, back)
+        assertEquals(emptyList<Pair<Long, Int>>(), TabList.undoPlaces(order, setOf(9L)))
+    }
+
+    @Test
     fun closingATabInAGroupStaysInTheGroupWhileItHasTabs() {
         // News is 2 and 5; tab 5 joined it from further down the list.
         val order = listOf(1L to null, 2L to 100L, 3L to null, 4L to 200L, 5L to 100L)

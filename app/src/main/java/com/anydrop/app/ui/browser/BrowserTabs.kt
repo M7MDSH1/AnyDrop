@@ -108,6 +108,13 @@ object TabList {
     }
 
     /**
+     * Where each of [closing] goes back on Undo, in [order]'s order: its place once the ones
+     * before it are out, so that putting them back last first fits each one.
+     */
+    fun undoPlaces(order: List<Long>, closing: Set<Long>): List<Pair<Long, Int>> =
+        order.filter { it in closing }.mapIndexed { i, id -> id to order.indexOf(id) - i }
+
+    /**
      * Where a new tab goes in [order] (id to group id): right after the tab [after] it was
      * opened from, else after the last tab of its group [groupId], else at the end.
      */
@@ -255,8 +262,6 @@ class BrowserTabs(private val appContext: Context) {
         }
     }
 
-    fun close(tab: BrowserTab) = close(listOf(tab))
-
     fun closeAll() = close(tabs.toList())
 
     fun closeGroup(group: TabGroup) = close(tabsIn(group.id))
@@ -288,22 +293,29 @@ class BrowserTabs(private val appContext: Context) {
     /** A tab closed with Undo on offer: where it was, its group (gone with its last tab) and whether it was on screen. */
     class ClosedTab(val tab: BrowserTab, val at: Int, val group: TabGroup?, val wasCurrent: Boolean)
 
-    /** Tabs closed a moment ago from the group bar, oldest first: Undo brings them all back, until [UNDO_MS] pass. */
+    /** Tabs closed a moment ago (from the group bar or the list of tabs), oldest first: Undo brings them all back, until [UNDO_MS] pass. */
     val closed = mutableStateListOf<ClosedTab>()
 
     // The start page opened because the last tab closed; Undo takes it away again if still unused.
     private var blank: BrowserTab? = null
     private val forgetLater = Runnable { forgetClosed() }
 
-    /** Closes [tab] with Undo on offer: its page waits aside, paused, for [UNDO_MS]. */
-    fun closeForUndo(tab: BrowserTab) {
-        val at = tabs.indexOf(tab)
-        if (at < 0) return
-        val onScreen = tab.id == currentId
-        if (onScreen) capture(tab)
-        tab.page.pauseMedia()
-        closed += ClosedTab(tab, at, group(tab.groupId), onScreen)
-        takeOut(listOf(tab))?.let { blank = it }
+    fun closeForUndo(tab: BrowserTab) = closeForUndo(listOf(tab))
+
+    fun closeGroupForUndo(group: TabGroup) = closeForUndo(tabsIn(group.id))
+
+    /** Closes [closing] with Undo on offer: their pages wait aside, paused, for [UNDO_MS]. */
+    private fun closeForUndo(closing: List<BrowserTab>) {
+        val places = TabList.undoPlaces(tabs.map { it.id }, closing.map { it.id }.toSet())
+        if (places.isEmpty()) return
+        places.forEach { (id, at) ->
+            val tab = tabs.first { it.id == id }
+            val onScreen = id == currentId
+            if (onScreen) capture(tab)
+            tab.page.pauseMedia()
+            closed += ClosedTab(tab, at, group(tab.groupId), onScreen)
+        }
+        takeOut(closing)?.let { blank = it }
         main.removeCallbacks(forgetLater)
         main.postDelayed(forgetLater, UNDO_MS)
     }
@@ -438,7 +450,7 @@ class BrowserTabs(private val appContext: Context) {
         /** Tabs that keep their WebView; the others reload their page when shown again. */
         const val MAX_LIVE = 5
 
-        /** How long a tab closed from the group bar can be brought back. */
+        /** How long closed tabs can be brought back. */
         const val UNDO_MS = 5_000L
 
         // Writes and reads the tabs' pictures in order, off the main thread.

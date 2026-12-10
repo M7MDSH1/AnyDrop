@@ -1,12 +1,17 @@
 package com.anydrop.app.ui.browser
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -60,11 +65,15 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -74,10 +83,12 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -95,6 +106,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.anydrop.app.R
 import com.anydrop.app.data.repository.BrowserSitesRepository
 import com.anydrop.app.ui.components.AppMark
@@ -109,16 +121,21 @@ import com.anydrop.app.ui.theme.MediumGray
 import com.anydrop.app.ui.theme.TextMuted
 import com.anydrop.app.ui.theme.White
 import com.anydrop.app.ui.theme.tracked
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.sign
 
 /** The group being named: a new one for [tab], or [group] being renamed or recoloured. */
 private data class GroupEditor(val group: TabGroup?, val tab: BrowserTab?)
 
 /**
  * Every tab as a card showing its page, two across, as in Chrome or Brave: tap one to show
- * it, close it with its X, hold it to put it in a group. A group is one card with its tabs'
- * pages inside; tapping it opens the group, whose menu renames, ungroups or closes it.
- * Back leaves the group, then the list.
+ * it, close it with its X or a swipe either way, hold it to put it in a group. A group is one
+ * card with its tabs' pages inside; tapping it opens the group, whose menu renames, ungroups or
+ * closes it, and a swipe closes it with its tabs. Undo brings back what was closed, for a
+ * moment. Back leaves the group, then the list.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun TabsOverview(
     tabs: BrowserTabs,
@@ -215,47 +232,57 @@ internal fun TabsOverview(
                         }
                         MenuItem(Icons.Filled.Close, stringResource(R.string.browser_close_group), danger = true) {
                             menu = false
-                            tabs.closeGroup(openGroup)
+                            tabs.closeGroupForUndo(openGroup)
                         }
                     }
                 }
             }
         }
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            modifier = Modifier.fillMaxWidth().weight(1f),
-            contentPadding = PaddingValues(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            items(cards, key = { card ->
-                when (card) {
-                    is TabCard.Single -> "tab:${card.id}"
-                    is TabCard.Group -> "group:${card.group.id}"
-                }
-            }) { card ->
-                when (card) {
-                    is TabCard.Single -> {
-                        val tab = tabs.tabs.firstOrNull { it.id == card.id } ?: return@items
-                        TabCardView(
-                            tab = tab,
-                            current = tab.id == tabs.currentId,
-                            group = tabs.group(tab.groupId),
-                            groups = tabs.groups,
-                            onPick = { onPick(tab) },
-                            onClose = { tabs.close(tab) },
-                            onNewGroup = { groupEditor = GroupEditor(null, tab) },
-                            onMoveTo = { groupId -> tabs.moveToGroup(tab, groupId) }
-                        )
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                modifier = Modifier.fillMaxSize(),
+                // Room under the last cards for the Undo message.
+                contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 76.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(cards, key = { card ->
+                    when (card) {
+                        is TabCard.Single -> "tab:${card.id}"
+                        is TabCard.Group -> "group:${card.group.id}"
                     }
-                    is TabCard.Group -> GroupCardView(
-                        group = card.group,
-                        members = card.ids.mapNotNull { id -> tabs.tabs.firstOrNull { it.id == id } },
-                        holdsCurrent = tabs.currentId in card.ids,
-                        onOpen = { openGroupId = card.group.id }
-                    )
+                }) { card ->
+                    when (card) {
+                        is TabCard.Single -> {
+                            val tab = tabs.tabs.firstOrNull { it.id == card.id } ?: return@items
+                            val close = { tabs.closeForUndo(tab) }
+                            SwipeToClose(close, Modifier.animateItemPlacement()) {
+                                TabCardView(
+                                    tab = tab,
+                                    current = tab.id == tabs.currentId,
+                                    group = tabs.group(tab.groupId),
+                                    groups = tabs.groups,
+                                    onPick = { onPick(tab) },
+                                    onClose = close,
+                                    onNewGroup = { groupEditor = GroupEditor(null, tab) },
+                                    onMoveTo = { groupId -> tabs.moveToGroup(tab, groupId) }
+                                )
+                            }
+                        }
+                        is TabCard.Group -> SwipeToClose({ tabs.closeGroupForUndo(card.group) }, Modifier.animateItemPlacement()) {
+                            GroupCardView(
+                                group = card.group,
+                                members = card.ids.mapNotNull { id -> tabs.tabs.firstOrNull { it.id == id } },
+                                holdsCurrent = tabs.currentId in card.ids,
+                                onOpen = { openGroupId = card.group.id }
+                            )
+                        }
+                    }
                 }
             }
+            // Closed a moment ago, here or from the group bar.
+            ClosedTabsMessage(tabs, Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp))
         }
     }
 
@@ -300,6 +327,42 @@ internal fun TabsOverview(
 // The same header height on every card, so the two columns line up.
 private val CardHeader = 40.dp
 private val CardShape = RoundedCornerShape(14.dp)
+
+/**
+ * A card that, dragged sideways, follows the finger and fades; let go far or fast enough, either
+ * way, and it slides off and [onClose] runs (Undo then shows). Let go sooner and it comes back.
+ */
+@Composable
+private fun SwipeToClose(onClose: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val shift = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val close by rememberUpdatedState(onClose)
+    var width by remember { mutableFloatStateOf(1f) }
+    // While it's in the hand it passes over the card beside it, not under.
+    val lifted by remember { derivedStateOf { shift.value != 0f } }
+    Box(
+        modifier
+            .zIndex(if (lifted) 1f else 0f)
+            .onSizeChanged { width = it.width.toFloat() }
+            // Not offset(): that is mirrored in Arabic, away from the finger.
+            .graphicsLayer {
+                translationX = shift.value
+                alpha = 1f - (abs(shift.value) / width).coerceAtMost(1f)
+            }
+            .draggable(
+                state = rememberDraggableState { delta -> scope.launch { shift.snapTo(shift.value + delta) } },
+                orientation = Orientation.Horizontal,
+                onDragStopped = { speed ->
+                    if (TabList.slideGoesOn(shift.value, speed, width, width / 3)) {
+                        shift.animateTo(sign(shift.value) * width, tween(160))
+                        close()
+                    } else {
+                        shift.animateTo(0f)
+                    }
+                }
+            )
+    ) { content() }
+}
 
 /** A tab: its icon, title and X over a picture of its page. Hold it for the group choices. */
 @OptIn(ExperimentalFoundationApi::class)
