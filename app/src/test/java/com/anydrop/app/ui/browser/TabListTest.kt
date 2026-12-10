@@ -54,6 +54,16 @@ class TabListTest {
     }
 
     @Test
+    fun aCardGoesOffWhenFlickedOrDraggedPastAThird() {
+        fun goes(moved: Float, speed: Float) = TabList.swipeGoesOff(moved, speed, far = 195f, fast = 375f)
+        assertTrue(goes(-60f, -1300f))   // a short flick
+        assertTrue(goes(70f, 900f))      // either way
+        assertFalse(goes(150f, 100f))    // a slow drag, not far enough: back
+        assertTrue(goes(-200f, 0f))      // a slow drag past a third
+        assertFalse(goes(300f, -1500f))  // dragged far, then flicked back: back
+    }
+
+    @Test
     fun closingTheTabOnScreenShowsTheNextOne_thenThePrevious() {
         val order = listOf(1L to null, 2L to 100L, 3L to 100L, 4L to null)
         assertEquals(3L, TabList.afterClose(order, setOf(2L), current = 2L))

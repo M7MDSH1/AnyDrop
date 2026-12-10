@@ -329,8 +329,8 @@ private val CardHeader = 40.dp
 private val CardShape = RoundedCornerShape(14.dp)
 
 /**
- * A card that, dragged sideways, follows the finger and fades; let go far or fast enough, either
- * way, and it slides off and [onClose] runs (Undo then shows). Let go sooner and it comes back.
+ * A card that, dragged sideways, follows the finger and fades; flicked, or let go past a third of
+ * its width, either way, it slides off and [onClose] runs (Undo then shows). Else it comes back.
  */
 @Composable
 private fun SwipeToClose(onClose: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
@@ -338,6 +338,8 @@ private fun SwipeToClose(onClose: () -> Unit, modifier: Modifier = Modifier, con
     val scope = rememberCoroutineScope()
     val close by rememberUpdatedState(onClose)
     var width by remember { mutableFloatStateOf(1f) }
+    // A flick, as Material's swipe-to-dismiss counts one.
+    val fast = with(LocalDensity.current) { 125.dp.toPx() }
     // While it's in the hand it passes over the card beside it, not under.
     val lifted by remember { derivedStateOf { shift.value != 0f } }
     Box(
@@ -353,7 +355,7 @@ private fun SwipeToClose(onClose: () -> Unit, modifier: Modifier = Modifier, con
                 state = rememberDraggableState { delta -> scope.launch { shift.snapTo(shift.value + delta) } },
                 orientation = Orientation.Horizontal,
                 onDragStopped = { speed ->
-                    if (TabList.slideGoesOn(shift.value, speed, width, width / 3)) {
+                    if (TabList.swipeGoesOff(shift.value, speed, far = width / 3, fast = fast)) {
                         shift.animateTo(sign(shift.value) * width, tween(160))
                         close()
                     } else {

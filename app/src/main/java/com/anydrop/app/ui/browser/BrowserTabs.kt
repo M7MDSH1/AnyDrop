@@ -93,6 +93,14 @@ object TabList {
     }
 
     /**
+     * Whether a card dragged [moved] px sideways and let go at [speed] px/s goes off the list, as in
+     * Android's own swipe-to-dismiss lists: let go faster than [fast], the way it was going; slower,
+     * dragged past [far].
+     */
+    fun swipeGoesOff(moved: Float, speed: Float, far: Float, fast: Float): Boolean =
+        if (abs(speed) > fast) sign(speed) == sign(moved) else abs(moved) > far
+
+    /**
      * The tab on screen once [closing] are closed, from [order] (id to group id): [current] if it
      * stays, else the nearest tab after it, then before it, in its group while one is left there;
      * null when none is left.
