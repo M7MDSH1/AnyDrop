@@ -564,7 +564,6 @@
     <string name="browser_remove_from_group">Remove from group</string>
     <string name="browser_ungroup">Ungroup</string>
     <string name="browser_close_group">Close group</string>
-    <string name="browser_close_group_message">Close “%1$s” and the tabs in it (%2$d)?</string>
     <string name="browser_tab_closed">Tab closed</string>
     <string name="browser_tabs_closed">%1$d tabs closed</string>
     <string name="browser_show_group">Show group</string>

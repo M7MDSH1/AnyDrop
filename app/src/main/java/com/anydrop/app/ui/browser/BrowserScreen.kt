@@ -1304,7 +1304,6 @@ private fun BrowserPage(
     val context = LocalContext.current
     var sheetOpen by remember { mutableStateOf(false) }
     val group = tabs.group(tab.groupId)
-    var closingGroup by remember { mutableStateOf<TabGroup?>(null) }
     // Using the page sends the group bar up behind the address bar.
     val setBarHidden by rememberUpdatedState(onBarHidden)
     val onPageUse = { setBarHidden(true) }
@@ -1612,7 +1611,7 @@ private fun BrowserPage(
                         onPick = tabs::select,
                         onClose = tabs::closeForUndo,
                         onAdd = { tabs.open(from = tabs.tabsIn(g.id).last(), groupId = g.id) },
-                        onCloseGroup = { closingGroup = g }
+                        onCloseGroup = { tabs.closeGroupForUndo(g) }
                     )
                 }
             }
@@ -1686,18 +1685,6 @@ private fun BrowserPage(
                     Text(stringResource(R.string.btn_cancel), color = White.copy(alpha = 0.6f), fontFamily = AppFont)
                 }
             }
-        )
-    }
-
-    closingGroup?.let { g ->
-        CloseGroupDialog(
-            group = g,
-            count = tabs.tabsIn(g.id).size,
-            onClose = {
-                closingGroup = null
-                tabs.closeGroup(g)
-            },
-            onDismiss = { closingGroup = null }
         )
     }
 

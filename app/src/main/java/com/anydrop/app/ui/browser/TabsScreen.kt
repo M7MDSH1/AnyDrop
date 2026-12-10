@@ -575,8 +575,8 @@ internal val GROUP_HANDLE_HEIGHT = 20.dp
 /**
  * Under the address bar while the tab on screen is in a group (as in Chrome): the group's
  * tabs, one tap away, each with an X to close it; a button for another tab in the group and
- * one to close the whole group. Tabs that don't fit go on under those buttons, a sideways
- * scroll away ([scroll] is kept by the browser, so it stays put as tabs change).
+ * one to close the whole group (Undo shows for both). Tabs that don't fit go on under those
+ * buttons, a sideways scroll away ([scroll] is kept by the browser, so it stays put as tabs change).
  */
 @Composable
 internal fun GroupStrip(
@@ -718,28 +718,6 @@ internal fun GroupBarHandle(group: TabGroup, onShow: () -> Unit) {
     }
 }
 
-/** Asks before [group] and its tabs close. */
-@Composable
-internal fun CloseGroupDialog(group: TabGroup, count: Int, onClose: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = MediumGray,
-        title = { Text(stringResource(R.string.browser_close_group), color = LedRed, fontFamily = AppFont) },
-        text = {
-            Text(
-                stringResource(R.string.browser_close_group_message, group.name.ifBlank { stringResource(R.string.browser_group) }, count),
-                color = White,
-                fontSize = 13.sp
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = onClose) { Text(stringResource(R.string.btn_close), color = LedRed, fontFamily = AppFont) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.btn_cancel), color = White.copy(alpha = 0.6f), fontFamily = AppFont) }
-        }
-    )
-}
 
 /** Name and colour for a new group, or to change those of [group]. */
 @Composable

@@ -272,8 +272,6 @@ class BrowserTabs(private val appContext: Context) {
 
     fun closeAll() = close(tabs.toList())
 
-    fun closeGroup(group: TabGroup) = close(tabsIn(group.id))
-
     private fun close(closing: List<BrowserTab>) {
         forgetClosed()
         closing.forEach { it.page.destroy() }
