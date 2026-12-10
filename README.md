@@ -4,7 +4,7 @@
 platforms like YouTube, TikTok, Instagram, Facebook, X, Reddit, and more. It's
 built on [yt-dlp](https://github.com/yt-dlp/yt-dlp) with a calm, modern UI.
 
-> Created and maintained by **M7MDSH**. © 2026. Licensed under **GPL-3.0**. **v2.5.1**
+> Created and maintained by **M7MDSH**. © 2026. Licensed under **GPL-3.0**. **v2.6.0**
 
 ## What it looks like
 
@@ -79,7 +79,10 @@ built on [yt-dlp](https://github.com/yt-dlp/yt-dlp) with a calm, modern UI.
   grid that shows each page, as in Chrome or Brave, or by swiping the address bar sideways:
   the page slides away as the next tab comes in (swipe down to see them all). Hold a link to
   open it in a new tab or in a group; groups have a name and a colour and can be edited, ungrouped or closed at
-  once. Tabs and groups come back after the app is closed.
+  once. A tab in a group shows the group's bar under the address bar, with an X on each tab and
+  one for the whole group; the bar goes up out of the way while you use the page (a small arrow
+  brings it back). Swipe a tab or a group off the grid to close it. Closed something by
+  mistake? **Undo** stays on screen for 5 seconds. Tabs and groups come back after the app is closed.
 - **AnyDrop as your browser** — pick AnyDrop as the phone's default browser (or from
   "Open with") and web links open in a new AnyDrop tab. Sharing a link offers two AnyDrops:
   **AnyDrop** looks up the video and its qualities, **AnyDrop Browser** (the globe) opens
