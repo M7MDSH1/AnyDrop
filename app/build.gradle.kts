@@ -16,8 +16,8 @@ android {
         applicationId = "com.anydrop.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 25
-        versionName = "2.5.1"
+        versionCode = 26
+        versionName = "2.6.0"
 
         vectorDrawables {
             useSupportLibrary = true
