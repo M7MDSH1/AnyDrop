@@ -61,9 +61,6 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ScrollState
@@ -156,6 +153,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -167,6 +165,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -1403,200 +1402,232 @@ private fun BrowserPage(
                 )
             }
         )
-        group?.let { g ->
-            AnimatedVisibility(
-                visible = !barHidden,
-                enter = expandVertically(tween(BAR_MS), Alignment.Top) + slideInVertically(tween(BAR_MS)) { -it },
-                exit = shrinkVertically(tween(BAR_MS), Alignment.Top) + slideOutVertically(tween(BAR_MS)) { -it }
-            ) {
-                GroupStrip(
-                    group = g,
-                    members = tabs.tabsIn(g.id),
-                    currentId = tab.id,
-                    scroll = barScroll,
-                    onPick = tabs::select,
-                    onClose = tabs::closeForUndo,
-                    onAdd = { tabs.open(from = tabs.tabsIn(g.id).last(), groupId = g.id) },
-                    onCloseGroup = { closingGroup = g }
-                )
+        // Under the address bar: the page, and over its top edge the group bar or, gone up behind
+        // the address bar, its thin edge. The page is resized once per change and moved meanwhile:
+        // a page lays itself out again on every resize, which every frame of the move would cost.
+        val barTop = when {
+            group == null -> 0.dp
+            barHidden -> GROUP_HANDLE_HEIGHT
+            else -> GROUP_STRIP_HEIGHT
+        }
+        var pageTop by remember { mutableStateOf(barTop) }
+        val pageShift = remember { Animatable(0f) }
+        val density = LocalDensity.current
+        LaunchedEffect(barTop) {
+            // More room: the page takes it at once and slides up into it. Less: it slides down first.
+            val more = with(density) { (pageTop - barTop).toPx() }
+            if (more > 0f) {
+                pageTop = barTop
+                pageShift.snapTo(pageShift.value + more)
             }
-            // Gone up behind the address bar: a thin edge with an arrow brings it back.
-            AnimatedVisibility(
-                visible = barHidden,
-                enter = expandVertically(tween(BAR_MS), Alignment.Top) + slideInVertically(tween(BAR_MS)) { -it },
-                exit = shrinkVertically(tween(BAR_MS), Alignment.Top) + slideOutVertically(tween(BAR_MS)) { -it }
-            ) {
-                GroupBarHandle(g, onShow = { setBarHidden(false) })
+            if (more >= 0f) {
+                pageShift.animateTo(0f, tween(BAR_MS))
+            } else {
+                pageShift.animateTo(-more, tween(BAR_MS))
+                pageTop = barTop
+                pageShift.snapTo(0f)
             }
         }
-        Box(Modifier.fillMaxWidth().height(2.dp)) {
-            if (state.isLoading) {
-                LinearProgressIndicator(
-                    progress = { state.progress / 100f },
-                    modifier = Modifier.fillMaxSize(),
-                    color = AccentText,
-                    trackColor = Color.Transparent
-                )
-            }
-        }
-        Box(
-            Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .onSizeChanged { slide.width = it.width.toFloat() }
-                .graphicsLayer { translationX = slide.offset.value }
-        ) {
-            incoming?.let {
-                val beside = Modifier.fillMaxSize().graphicsLayer { translationX = -sliding * size.width }
-                if (it.page.showingStart) {
-                    // As it will look once shown (only a picture of it here: nothing in it answers).
-                    Box(beside) {
-                        StartPage(
-                            sites = sites,
-                            recent = history.take(5),
-                            onOpenHistory = {},
-                            showRestore = sites != BrowserSitesRepository.DEFAULT_SITES,
-                            onOpen = {},
-                            onAdd = {},
-                            onEdit = {},
-                            onMoveToTop = {},
-                            onRemove = {},
-                            onRestore = {}
+        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().background(Black)) {
+            Column(Modifier.fillMaxSize().padding(top = pageTop).graphicsLayer { translationY = pageShift.value }) {
+                Box(Modifier.fillMaxWidth().height(2.dp)) {
+                    if (state.isLoading) {
+                        LinearProgressIndicator(
+                            progress = { state.progress / 100f },
+                            modifier = Modifier.fillMaxSize(),
+                            color = AccentText,
+                            trackColor = Color.Transparent
                         )
                     }
-                } else {
-                    TabPreview(it.page, beside)
                 }
-            }
-            AndroidView(
-                factory = { ctx ->
-                    FrameLayout(ctx).apply {
-                        addView(
-                            state.obtainWebView(ctx),
-                            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .onSizeChanged { slide.width = it.width.toFloat() }
+                        .graphicsLayer { translationX = slide.offset.value }
+                ) {
+                    incoming?.let {
+                        val beside = Modifier.fillMaxSize().graphicsLayer { translationX = -sliding * size.width }
+                        if (it.page.showingStart) {
+                            // As it will look once shown (only a picture of it here: nothing in it answers).
+                            Box(beside) {
+                                StartPage(
+                                    sites = sites,
+                                    recent = history.take(5),
+                                    onOpenHistory = {},
+                                    showRestore = sites != BrowserSitesRepository.DEFAULT_SITES,
+                                    onOpen = {},
+                                    onAdd = {},
+                                    onEdit = {},
+                                    onMoveToTop = {},
+                                    onRemove = {},
+                                    onRestore = {}
+                                )
+                            }
+                        } else {
+                            TabPreview(it.page, beside)
+                        }
+                    }
+                    AndroidView(
+                        factory = { ctx ->
+                            FrameLayout(ctx).apply {
+                                addView(
+                                    state.obtainWebView(ctx),
+                                    FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                                )
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize().onPageUse(onPageUse)
+                    )
+                    // Until the page shows, its picture rather than a blank page (3 s at most).
+                    if (state.covered) {
+                        LaunchedEffect(Unit) {
+                            delay(3000)
+                            state.covered = false
+                        }
+                        if (state.preview != null) TabPreview(state, Modifier.fillMaxSize())
+                    }
+                    if (state.showingStart) {
+                        Box(Modifier.fillMaxSize().onPageUse(onPageUse)) {
+                            StartPage(
+                                sites = sites,
+                                recent = history.take(5),
+                                onOpenHistory = { historyOpen = true },
+                                showRestore = sites != BrowserSitesRepository.DEFAULT_SITES,
+                                onOpen = state::load,
+                                onAdd = { siteEditor = SiteEditor(original = null, name = "", url = "") },
+                                onEdit = { site -> siteEditor = SiteEditor(original = site, name = site.name, url = site.url) },
+                                onMoveToTop = viewModel::moveSiteToTop,
+                                onRemove = { site -> siteToRemove = site },
+                                onRestore = viewModel::restoreDefaultSites
+                            )
+                        }
+                    } else {
+                        DownloadFab(
+                            count = state.foundCount,
+                            onClick = {
+                                state.rescan()
+                                sheetOpen = true
+                            },
+                            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)
                         )
                     }
-                },
-                modifier = Modifier.fillMaxSize().onPageUse(onPageUse)
-            )
-            // Until the page shows, its picture rather than a blank page (3 s at most).
-            if (state.covered) {
-                LaunchedEffect(Unit) {
-                    delay(3000)
-                    state.covered = false
+                    Column(
+                        Modifier.align(Alignment.TopCenter).padding(top = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        // Closed from the group bar a moment ago (the start page shows it too).
+                        tabs.closed.firstOrNull()?.let { first ->
+                            PageMessage(key = first, onGone = tabs::forgetClosed) {
+                                Icon(Icons.Filled.Tab, null, tint = AccentText, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    if (tabs.closed.size > 1) stringResource(R.string.browser_tabs_closed, tabs.closed.size)
+                                    else stringResource(R.string.browser_tab_closed),
+                                    color = White,
+                                    fontSize = 14.sp
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                PillButton(text = stringResource(R.string.undo), onClick = tabs::undoClose, style = PillStyle.Ghost, small = true)
+                            }
+                        }
+                        if (!state.showingStart) {
+                            // First, so a pop-up refused meanwhile doesn't push it from under the finger.
+                            state.translatePrompt?.let { prompt ->
+                                TranslateMessage(
+                                    prompt = prompt,
+                                    language = state.translateTarget,
+                                    onAct = state::toggleTranslate,
+                                    onPick = state::translateTo,
+                                    onHide = state::dismissTranslatePrompt
+                                )
+                            }
+                            state.blockedPage?.let { blocked ->
+                                val gone = { if (state.blockedPage == blocked) state.blockedPage = null }
+                                // Gone by itself after a few seconds; "Open" is for the rare wanted one.
+                                LaunchedEffect(blocked) {
+                                    delay(6000)
+                                    gone()
+                                }
+                                PageMessage(key = blocked, onGone = gone) {
+                                    Icon(Icons.Filled.Shield, null, tint = AccentText, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(stringResource(R.string.browser_popup_blocked), color = White, fontSize = 14.sp)
+                                    Spacer(Modifier.width(10.dp))
+                                    PillButton(
+                                        text = stringResource(R.string.browser_popup_open),
+                                        onClick = { state.openBlockedPage() },
+                                        style = PillStyle.Ghost,
+                                        small = true
+                                    )
+                                }
+                            }
+                            openedBehind?.let { opened ->
+                                val gone = { if (openedBehind === opened) openedBehind = null }
+                                LaunchedEffect(opened) {
+                                    delay(6000)
+                                    gone()
+                                }
+                                PageMessage(key = opened, onGone = gone) {
+                                    Icon(Icons.Filled.Tab, null, tint = AccentText, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(stringResource(R.string.browser_tab_opened), color = White, fontSize = 14.sp)
+                                    Spacer(Modifier.width(10.dp))
+                                    PillButton(
+                                        text = stringResource(R.string.browser_tab_switch),
+                                        onClick = {
+                                            openedBehind = null
+                                            if (opened in tabs.tabs) tabs.select(opened)
+                                        },
+                                        style = PillStyle.Ghost,
+                                        small = true
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (address.editing) {
+                        AddressSuggestions(
+                            query = if (address.typed) address.field.text else "",
+                            clip = address.clip,
+                            history = history,
+                            onOpen = openAddress,
+                            onSeeAll = {
+                                focusManager.clearFocus()
+                                historyOpen = true
+                            }
+                        )
+                    }
                 }
-                if (state.preview != null) TabPreview(state, Modifier.fillMaxSize())
             }
-            if (state.showingStart) {
-                Box(Modifier.fillMaxSize().onPageUse(onPageUse)) {
-                    StartPage(
-                        sites = sites,
-                        recent = history.take(5),
-                        onOpenHistory = { historyOpen = true },
-                        showRestore = sites != BrowserSitesRepository.DEFAULT_SITES,
-                        onOpen = state::load,
-                        onAdd = { siteEditor = SiteEditor(original = null, name = "", url = "") },
-                        onEdit = { site -> siteEditor = SiteEditor(original = site, name = site.name, url = site.url) },
-                        onMoveToTop = viewModel::moveSiteToTop,
-                        onRemove = { site -> siteToRemove = site },
-                        onRestore = viewModel::restoreDefaultSites
+            group?.let { g ->
+                // Named in full: the plain ones, not those for the Column around this box.
+                // Gone up behind the address bar: a thin edge with an arrow brings it back.
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = barHidden,
+                    enter = slideInVertically(tween(BAR_MS)) { -it },
+                    exit = slideOutVertically(tween(BAR_MS)) { -it }
+                ) {
+                    GroupBarHandle(g, onShow = { setBarHidden(false) })
+                }
+                // Over that edge, so coming down it covers it and going up it uncovers it.
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = !barHidden,
+                    enter = slideInVertically(tween(BAR_MS)) { -it },
+                    exit = slideOutVertically(tween(BAR_MS)) { -it }
+                ) {
+                    GroupStrip(
+                        group = g,
+                        members = tabs.tabsIn(g.id),
+                        currentId = tab.id,
+                        scroll = barScroll,
+                        onPick = tabs::select,
+                        onClose = tabs::closeForUndo,
+                        onAdd = { tabs.open(from = tabs.tabsIn(g.id).last(), groupId = g.id) },
+                        onCloseGroup = { closingGroup = g }
                     )
                 }
-            } else {
-                DownloadFab(
-                    count = state.foundCount,
-                    onClick = {
-                        state.rescan()
-                        sheetOpen = true
-                    },
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)
-                )
-            }
-            Column(
-                Modifier.align(Alignment.TopCenter).padding(top = 6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                // Closed from the group bar a moment ago (the start page shows it too).
-                tabs.closed.firstOrNull()?.let { first ->
-                    PageMessage(key = first, onGone = tabs::forgetClosed) {
-                        Icon(Icons.Filled.Tab, null, tint = AccentText, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            if (tabs.closed.size > 1) stringResource(R.string.browser_tabs_closed, tabs.closed.size)
-                            else stringResource(R.string.browser_tab_closed),
-                            color = White,
-                            fontSize = 14.sp
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        PillButton(text = stringResource(R.string.undo), onClick = tabs::undoClose, style = PillStyle.Ghost, small = true)
-                    }
-                }
-                if (!state.showingStart) {
-                    // First, so a pop-up refused meanwhile doesn't push it from under the finger.
-                    state.translatePrompt?.let { prompt ->
-                        TranslateMessage(
-                            prompt = prompt,
-                            language = state.translateTarget,
-                            onAct = state::toggleTranslate,
-                            onPick = state::translateTo,
-                            onHide = state::dismissTranslatePrompt
-                        )
-                    }
-                    state.blockedPage?.let { blocked ->
-                        val gone = { if (state.blockedPage == blocked) state.blockedPage = null }
-                        // Gone by itself after a few seconds; "Open" is for the rare wanted one.
-                        LaunchedEffect(blocked) {
-                            delay(6000)
-                            gone()
-                        }
-                        PageMessage(key = blocked, onGone = gone) {
-                            Icon(Icons.Filled.Shield, null, tint = AccentText, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.browser_popup_blocked), color = White, fontSize = 14.sp)
-                            Spacer(Modifier.width(10.dp))
-                            PillButton(
-                                text = stringResource(R.string.browser_popup_open),
-                                onClick = { state.openBlockedPage() },
-                                style = PillStyle.Ghost,
-                                small = true
-                            )
-                        }
-                    }
-                    openedBehind?.let { opened ->
-                        val gone = { if (openedBehind === opened) openedBehind = null }
-                        LaunchedEffect(opened) {
-                            delay(6000)
-                            gone()
-                        }
-                        PageMessage(key = opened, onGone = gone) {
-                            Icon(Icons.Filled.Tab, null, tint = AccentText, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.browser_tab_opened), color = White, fontSize = 14.sp)
-                            Spacer(Modifier.width(10.dp))
-                            PillButton(
-                                text = stringResource(R.string.browser_tab_switch),
-                                onClick = {
-                                    openedBehind = null
-                                    if (opened in tabs.tabs) tabs.select(opened)
-                                },
-                                style = PillStyle.Ghost,
-                                small = true
-                            )
-                        }
-                    }
-                }
-            }
-            if (address.editing) {
-                AddressSuggestions(
-                    query = if (address.typed) address.field.text else "",
-                    clip = address.clip,
-                    history = history,
-                    onOpen = openAddress,
-                    onSeeAll = {
-                        focusManager.clearFocus()
-                        historyOpen = true
-                    }
-                )
             }
         }
     }

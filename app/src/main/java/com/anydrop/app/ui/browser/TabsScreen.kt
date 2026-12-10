@@ -503,6 +503,10 @@ internal fun TabIcon(page: BrowserState, size: Dp, modifier: Modifier = Modifier
     }
 }
 
+/** Heights of the [GroupStrip] and of the [GroupBarHandle] left when it goes up: the page below makes room for them. */
+internal val GROUP_STRIP_HEIGHT = 52.dp
+internal val GROUP_HANDLE_HEIGHT = 20.dp
+
 /**
  * Under the address bar while the tab on screen is in a group (as in Chrome): the group's
  * tabs, one tap away, each with an X to close it; a button for another tab in the group and
@@ -522,7 +526,7 @@ internal fun GroupStrip(
 ) {
     val color = Color(group.argb)
     Row(
-        Modifier.fillMaxWidth().background(Black).padding(start = 14.dp, end = 4.dp, bottom = 4.dp),
+        Modifier.fillMaxWidth().height(GROUP_STRIP_HEIGHT).background(Black).padding(start = 14.dp, end = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(Modifier.size(10.dp).clip(CircleShape).background(color))
@@ -619,7 +623,8 @@ private fun EdgeShade(modifier: Modifier, towardsEnd: Boolean) {
         modifier
             .fillMaxHeight()
             .width(SHADE_WIDTH)
-            .background(Brush.horizontalGradient(if (toRight) listOf(Color.Transparent, Black) else listOf(Black, Color.Transparent)))
+            // Clear in the bar's own colour, so a light bar doesn't fade through grey.
+            .background(Brush.horizontalGradient(if (toRight) listOf(Black.copy(alpha = 0f), Black) else listOf(Black, Black.copy(alpha = 0f))))
     )
 }
 
@@ -634,6 +639,7 @@ internal fun GroupBarHandle(group: TabGroup, onShow: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
+            .height(GROUP_HANDLE_HEIGHT)
             .background(Black)
             .semantics { contentDescription = label }
             .clickable(role = Role.Button, onClick = onShow)
