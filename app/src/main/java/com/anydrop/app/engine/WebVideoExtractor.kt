@@ -17,6 +17,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import com.anydrop.app.data.repository.FileNameHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -569,7 +570,7 @@ object MediaSniffer {
             t = caption.ifEmpty { uploader }
         }
         t = t.replace(Regex("""\s*[|•·\-–]\s*(Instagram|Facebook|TikTok|X|Twitter|YouTube|Threads|Reddit|Vimeo)\s*$""", RegexOption.IGNORE_CASE), "")
-        if (t.length > 90) t = t.take(90).trimEnd() + "…"
+        if (t.length > 90) t = FileNameHelper.takeWhole(t, 90).trimEnd() + "…"
         if (t.isBlank() || t.equals("Instagram", true)) {
             val host = runCatching { Uri.parse(url).host?.removePrefix("www.") }.getOrNull() ?: "video"
             t = shortcodeOf(url)?.let { "$host $it" } ?: host

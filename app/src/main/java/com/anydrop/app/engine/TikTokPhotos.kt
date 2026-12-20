@@ -1,6 +1,7 @@
 package com.anydrop.app.engine
 
 import android.util.Log
+import com.anydrop.app.data.repository.FileNameHelper
 import com.anydrop.app.engine.YtDlpEngine.FormatInfo
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -126,7 +127,7 @@ object TikTokPhotos {
         val title = item.optJSONObject("imagePost")?.optString("title").orEmpty().trim()
             .ifBlank { item.optString("desc").trim() }.replace(Regex("\\s+"), " ")
         return Post(
-            title = if (title.length > 72) title.take(71).trimEnd() + "…" else title,
+            title = if (title.length > 72) FileNameHelper.takeWhole(title, 71).trimEnd() + "…" else title,
             uploader = author?.optString("nickname").orEmpty().ifBlank { author?.optString("uniqueId").orEmpty() },
             photos = photos,
             song = song

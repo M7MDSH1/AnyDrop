@@ -902,15 +902,6 @@ class LibraryRepository(private val context: Context) {
 
     // ---- Smart file naming ------------------------------------------------
 
-    /** Make a title safe for a filename: strip illegal chars, collapse spaces. */
-    private fun sanitizeTitle(title: String): String {
-        return title
-            .replace(Regex("[\\\\/:*?\"<>|]"), "")   // illegal filename chars
-            .replace(Regex("\\s+"), " ")
-            .trim()
-            .take(100)
-    }
-
     /** Short unique id (base36 timestamp + small random) for untitled media. */
     private fun uniqueId(): String {
         val ts = System.currentTimeMillis().toString(36)
@@ -944,7 +935,7 @@ class LibraryRepository(private val context: Context) {
         ext: String
     ): String {
         val q = quality.replace(Regex("[^A-Za-z0-9]"), "").ifBlank { "media" }
-        val clean = sanitizeTitle(title)
+        val clean = FileNameHelper.titleForFile(title)
         return if (clean.isNotBlank()) {
             "$clean [$q].$ext"
         } else {
@@ -959,7 +950,7 @@ class LibraryRepository(private val context: Context) {
      * media has no stable base name and never collides.
      */
     fun findVideoCopies(url: String, title: String, quality: String): List<File> {
-        if (sanitizeTitle(title).isBlank()) return emptyList()
+        if (FileNameHelper.titleForFile(title).isBlank()) return emptyList()
         val base = File(buildFileName(title, url, quality, "mp4")).nameWithoutExtension
         return listOf(getVideoDir(), getDownloadDir())
             .flatMap { dir -> dir.listFiles()?.filter { it.isFile } ?: emptyList() }

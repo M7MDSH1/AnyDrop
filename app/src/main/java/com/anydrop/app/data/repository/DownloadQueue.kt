@@ -221,7 +221,13 @@ class DownloadQueue @Inject constructor(
         val request = task.request.let { r ->
             if (r.cookieHeader == null && r.format.isFromPage) r.copy(cookieHeader = MediaSniffer.cookieHeaderFor(r.format.directUrl)) else r
         }
-        launch(request, tag)
+        // A row saved by an older version can hold a name too long for Android to create (it
+        // failed for that): it starts again under one that fits.
+        val old = File(tag)
+        val name = FileNameHelper.creatable(old.name)
+        val path = if (name == old.name) tag else File(old.parentFile, name).path
+        if (path != tag) dismiss(tag)
+        launch(request, path)
     }
 
     fun dismiss(tag: String) {

@@ -66,6 +66,74 @@ class FileNameHelperTest {
         assertEquals(null, FileNameHelper.cleanName("   "))
         assertEquals(null, FileNameHelper.cleanName("..."))
         assertEquals(120, FileNameHelper.cleanName("x".repeat(300))!!.length)
+        // The limit is in bytes: 120 Japanese letters would be 360.
+        assertEquals("山".repeat(63), FileNameHelper.cleanName("山".repeat(120)))
+    }
+
+    // A file name holds 255 bytes of UTF-8: a Japanese letter is 3 of them, an emoji 4 (and 2 chars).
+
+    @Test
+    fun takeWhole_neverCutsAnEmojiInHalf() {
+        assertEquals("abc", FileNameHelper.takeWhole("abc", 5))
+        assertEquals("ab", FileNameHelper.takeWhole("ab😀cd", 3))
+        assertEquals("ab😀", FileNameHelper.takeWhole("ab😀cd", 4))
+        assertEquals("", FileNameHelper.takeWhole("😀", 1))
+    }
+
+    @Test
+    fun fitBytes_cutsByBytesBetweenCharacters() {
+        // What fits comes back as it is.
+        assertEquals("x".repeat(190), FileNameHelper.fitBytes("x".repeat(190)))
+        assertEquals("山".repeat(63), FileNameHelper.fitBytes("山".repeat(100)))
+        assertEquals("😀".repeat(47), FileNameHelper.fitBytes("😀".repeat(60)))
+        assertEquals("a".repeat(188), FileNameHelper.fitBytes("a".repeat(188) + "😀"))
+        assertEquals("a".repeat(189), FileNameHelper.fitBytes("a".repeat(189) + " b"))
+    }
+
+    @Test
+    fun titleForFile_keepsATitleThatFitsAsItWas() {
+        assertEquals("My Video", FileNameHelper.titleForFile("  My   Video "))
+        assertEquals("ab c", FileNameHelper.titleForFile("a/b: c?"))
+        assertEquals("x".repeat(100), FileNameHelper.titleForFile("x".repeat(300)))
+        // 100 Arabic characters (the old cut) are under 190 bytes: files saved before still match.
+        val arabic = "رحلة جميلة ".repeat(10)
+        assertEquals(arabic.take(100), FileNameHelper.titleForFile(arabic))
+    }
+
+    @Test
+    fun titleForFile_cutsALongTitleByBytes() {
+        // 100 Japanese letters passed the old cut at 300 bytes, and no file could be made.
+        val title = FileNameHelper.titleForFile("a" + "山".repeat(120))
+        assertEquals("a" + "山".repeat(63), title)
+        // Room is left for the longest things a download puts around the title.
+        val clip = "$title [2160p60clip1h02m03to1h05m10]_12.mp4"
+        listOf(
+            "$clip.part", "$clip.meta.json", ".pending-1234567890-$clip",
+            "$title [1080p60]_12.fhls-1234.mp4.part-Frag1234.part"
+        ).forEach { assertTrue(it, it.toByteArray().size <= 255) }
+    }
+
+    @Test
+    fun titleForFile_leavesNoHalfEmoji() {
+        // The 100-character cut would land inside the emoji.
+        assertEquals("x".repeat(99), FileNameHelper.titleForFile("x".repeat(99) + "😀 and more"))
+        assertEquals("a" + "😀".repeat(47), FileNameHelper.titleForFile("a" + "😀".repeat(60)))
+        // A half that came with the title (a page's own cut) is dropped: yt-dlp would write "?" for it.
+        assertEquals("ab", FileNameHelper.titleForFile("a\uD83Db"))
+        assertEquals("ab", FileNameHelper.titleForFile("a\uDE00b"))
+        assertEquals("a😀b", FileNameHelper.titleForFile("a😀b"))
+    }
+
+    @Test
+    fun creatable_shortensANameAndroidCannotCreate() {
+        assertEquals("My Video [720p]_2.mp4", FileNameHelper.creatable("My Video [720p]_2.mp4"))
+        // Saved by 2.6.0 or older: 90 Japanese letters and "…" passed the 100-character cut at 273 bytes.
+        val old = "山".repeat(90) + "… [720p]"
+        assertEquals("山".repeat(63) + " [720p].mp4", FileNameHelper.creatable("$old.mp4"))
+        assertEquals("山".repeat(63) + " [720p]_2.mp4", FileNameHelper.creatable("${old}_2.mp4"))
+        // Long, yet Android could create it: left alone, its unfinished file may be waiting.
+        val fine = "山".repeat(75) + " [720p].mp4"
+        assertEquals(fine, FileNameHelper.creatable(fine))
     }
 
     @Test
