@@ -15,6 +15,8 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.webkit.UserAgentMetadata
+import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.anydrop.app.data.repository.FileNameHelper
@@ -600,6 +602,28 @@ object MediaSniffer {
         return default.replace("; wv", "").replace(Regex("""Version/\d+(\.\d+)* """), "")
     }
 
+    /**
+     * The newer form of the browser's identity (the "Sec-CH-UA" headers) names the engine
+     * "Android WebView" next to "Chromium", and some sites' firewalls turn that name away, as
+     * others do the "; wv" of the user agent. The name is left out; the rest stays as the
+     * engine reports it. It holds when the user agent is changed later (desktop site).
+     */
+    private fun dropWebViewBrand(settings: WebSettings) {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) return
+        // Never worth a browser that won't open: an engine that fails here keeps its own identity.
+        runCatching {
+            withoutWebViewBrand(WebSettingsCompat.getUserAgentMetadata(settings))
+                ?.let { WebSettingsCompat.setUserAgentMetadata(settings, it) }
+        }
+    }
+
+    /** [own] without the brand that says the engine is a WebView; null when that changes nothing. */
+    internal fun withoutWebViewBrand(own: UserAgentMetadata): UserAgentMetadata? {
+        val brands = own.brandVersionList.filterNot { it.brand.contains("WebView", ignoreCase = true) }
+        if (brands.isEmpty() || brands.size == own.brandVersionList.size) return null
+        return UserAgentMetadata.Builder(own).setBrandVersionList(brands).build()
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     fun configure(webView: WebView, userAgent: String) {
         webView.settings.apply {
@@ -613,6 +637,7 @@ object MediaSniffer {
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             userAgentString = userAgent
         }
+        dropWebViewBrand(webView.settings)
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
